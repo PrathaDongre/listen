@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const audio = $('audio');
 const CFG = window.LISTEN_CONFIG || {};
 /* Extra features (sync, stats, bookmarks, look-up) live in features.js and plug in through these. */
-const Hooks = window.Hooks = { saved() {}, signedIn() {}, readerReady() {}, relocated() {}, selected() {}, jumpFromPlayer() {}, showStats() {}, showNotebook() {}, libraryShown() {}, textRendered() {}, tapMark() { return false; } };
+const Hooks = window.Hooks = { openMarks() {}, saved() {}, signedIn() {}, readerReady() {}, relocated() {}, selected() {}, jumpFromPlayer() {}, showStats() {}, showNotebook() {}, libraryShown() {}, textRendered() {}, tapMark() { return false; } };
 
 /* ================================================================ saved settings & positions */
 const Store = {
@@ -678,10 +678,11 @@ function layoutPages(force) {
   PG.n = pref === 1 || pref === 2 ? pref : W >= 900 ? 2 : 1;
   const tight = PG.n === 2 && W < 760;                 // two pages on a phone: smaller type, narrower margins
   v.classList.toggle('two-tight', tight);
-  PG.pad = tight ? 14 : W < 520 ? 22 : 40;
+  const fv = fvset(), mScale = { s: 0.5, m: 1, l: 1.8 }[fv.margin] || 1;
+  PG.pad = Math.round((tight ? 14 : W < 520 ? 22 : 40) * mScale);
+  applyFollowText();
   PG.gap = PG.pad * 2;                                 // gap = both margins, so a turn moves exactly one screen
-  $('pgCols').innerHTML = ic(PG.n === 2 ? 'cols2' : 'cols1');
-  $('pgCols').setAttribute('aria-label', PG.n === 2 ? 'Show one page' : 'Show two pages side by side');
+  drawPlayerMenu();
   PG.colW = (W - 2 * PG.pad - (PG.n - 1) * PG.gap) / PG.n;
   Object.assign(flow.style, { height: H + 'px', columnWidth: PG.colW + 'px', columnGap: PG.gap + 'px', padding: `22px ${PG.pad}px 34px` });
   PG.total = pageOf(words[words.length - 1].el) + 1;
@@ -717,11 +718,69 @@ function turnTo(k, animate) {
   setPage(k);
   if (slide) setTimeout(() => { flow.style.transition = 'none'; }, 260);
 }
-function browse(d) { PG.manual = Date.now(); turnTo(PG.cur + d, true); }
-$('pgCols').onclick = () => {
-  Store.data.cols = PG.n === 2 ? 1 : 2; Store.save();
+/* ---------------- Follow-along text options (the player's page view): font, size, line spacing, margins */
+const FVDEF = { font: '', size: 100, leading: 1.7, margin: 'm', align: 'left' };
+const fvset = () => ({ ...FVDEF, ...(Store.data.follow || {}) });
+function applyFollowText() {
+  const s = fvset(), v = $('textView'), tight = v.classList.contains('two-tight');
+  if (s.font && !document.getElementById('listen-fonts')) {
+    const link = document.createElement('link');
+    link.id = 'listen-fonts'; link.rel = 'stylesheet'; link.href = FONT_LINK;
+    link.onload = () => { if (layoutPages(true) && cur >= 0) setPage(pageOf(words[cur].el)); };
+    document.head.appendChild(link);
+  }
+  Object.assign(v.style, {
+    fontFamily: s.font ? `"${s.font}", Georgia, serif` : '',
+    fontSize: (tight ? 16 : 20) * s.size / 100 + 'px',
+    lineHeight: tight ? Math.min(s.leading, 1.6) : s.leading,
+    textAlign: s.align, hyphens: s.align === 'justify' ? 'auto' : '',
+  });
+}
+function drawFollowSettings() {
+  const s = fvset();
+  $('fvFont').value = s.font; $('fvSize').textContent = s.size + '%'; $('fvLeading').textContent = s.leading.toFixed(1);
+  document.querySelectorAll('#fvSettings [data-fvset]').forEach(seg =>
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', s[seg.dataset.fvset] === b.dataset.v)));
+}
+function setFollow(k, v) {
+  Store.data.follow = k ? { ...fvset(), [k]: v } : undefined; Store.save();
+  drawFollowSettings();
   if (layoutPages(true) && cur >= 0) { PG.manual = 0; setPage(pageOf(words[cur].el)); }
+}
+$('fvFont').onchange = () => setFollow('font', $('fvFont').value);
+document.querySelectorAll('[data-fv]').forEach(b => b.onclick = () => {
+  const s = fvset(), k = b.dataset.fv;
+  if (k === 'size') setFollow('size', Math.min(200, Math.max(60, s.size + +b.dataset.d)));
+  else setFollow('leading', Math.round(Math.min(2.4, Math.max(1.1, s.leading + +b.dataset.d)) * 10) / 10);
+});
+document.querySelectorAll('#fvSettings [data-fvset]').forEach(seg => seg.onclick = e => {
+  const b = e.target.closest('button'); if (b) setFollow(seg.dataset.fvset, b.dataset.v);
+});
+$('fvReset').onclick = () => setFollow(null);
+function browse(d) { PG.manual = Date.now(); turnTo(PG.cur + d, true); }
+/* ---------------- the ⋯ menu on the control bar: one or two pages, text options, highlights and notes */
+function drawPlayerMenu() {
+  const textOn = !$('textView').hidden && words.length > 0;
+  $('pmLayout').hidden = !textOn; $('pmText').hidden = !textOn;
+  document.querySelectorAll('#pmLayout [data-cols]').forEach(b => b.classList.toggle('on', +b.dataset.cols === PG.n));
+}
+function closePlayerMenu() { $('pMenu').hidden = true; $('pMoreBtn').setAttribute('aria-expanded', 'false'); }
+$('pMoreBtn').onclick = e => {
+  e.stopPropagation();
+  const open = $('pMenu').hidden;
+  drawPlayerMenu();
+  $('pMenu').hidden = !open; $('pMoreBtn').setAttribute('aria-expanded', String(open));
 };
+$('pMenu').onclick = e => e.stopPropagation();
+document.addEventListener('click', closePlayerMenu);
+addEventListener('keydown', e => { if (e.key === 'Escape') closePlayerMenu(); });
+document.querySelectorAll('#pmLayout [data-cols]').forEach(b => b.onclick = () => {
+  Store.data.cols = +b.dataset.cols; Store.save();
+  if (layoutPages(true) && cur >= 0) { PG.manual = 0; setPage(pageOf(words[cur].el)); }
+  drawPlayerMenu();
+});
+$('pmText').onclick = () => { closePlayerMenu(); drawFollowSettings(); $('pSheet').hidden = true; $('fvSettings').hidden = false; };
+$('pmMarks').onclick = () => { closePlayerMenu(); $('fvSettings').hidden = true; Hooks.openMarks(); };
 $('pgPrev').onclick = () => browse(-1);
 $('pgNext').onclick = () => browse(1);
 {
@@ -782,9 +841,9 @@ function prepareSpeedReading() {
   let tot = 0;
   for (let k = 0; k < words.length; k++) {            // how long each word stays up, relative to an average word
     const w = words[k], n = core(w.text).length;
-    let f = 1;
-    if (n >= 9) f += 0.3;
-    if (n >= 13) f += 0.3;
+    // Time grows with length: "a" ≈ 0.6, a 5-letter word = 1, 10 letters ≈ 1.5, capped at 2 (16+ letters).
+    let f = Math.min(2, 0.5 + 0.1 * Math.max(n, 1));
+    if (/\d/.test(w.text)) f += 0.3;                    // numbers and dates take a moment to take in
     if (CLAUSE_END.test(w.text)) f += 0.5;
     if (SENT_END.test(w.text)) f += 1;
     if (words[k + 1]?.ps || w.h) f += 0.8;
@@ -1172,6 +1231,7 @@ async function openReader(b) {
   if (!b || !b.epub) return (location.hash = b ? `#/book/${enc(b.id)}` : '#/');
   show('reader');
   applyReaderChrome();
+  $('rListenBtn').hidden = !chaptersOf(b).length;
   if (R.id === b.id) return;                       // already open (or opening)
   closeReader();
   R.id = b.id; R.book = b;
@@ -1352,6 +1412,12 @@ function readerTouchEnd(e, contents) {
   }
 }
 $('rBack').onclick = () => { location.hash = `#/book/${enc(R.id || '')}`; };
+/* Same spot as the book button in the player, so tapping twice takes you back to where you were listening. */
+$('rListenBtn').onclick = () => {
+  const b = findBook(R.id), p = b && Store.pos(b.id), chs = b ? chaptersOf(b) : [];
+  if (!chs.length) return;
+  location.hash = `#/play/${enc(b.id)}/${p ? p.n : chs[0].n}`;
+};
 $('rTocBtn').onclick = () => { $('rSettings').hidden = true; $('rToc').hidden = !$('rToc').hidden; };
 $('rSetBtn').onclick = () => { $('rToc').hidden = true; $('rSettings').hidden = !$('rSettings').hidden; };
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $(b.dataset.close).hidden = true);

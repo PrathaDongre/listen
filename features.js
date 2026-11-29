@@ -494,7 +494,7 @@ function openPlayerSheet(t) {
   if (pTab === 'search') setTimeout(() => $('pSearch').focus(), 50); else renderPlayerMarks();
 }
 $('pSearchBtn').onclick = () => openPlayerSheet('search');
-$('pMarksBtn').onclick = () => openPlayerSheet('marks');
+Hooks.openMarks = () => openPlayerSheet('marks');
 $('pTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b && b.dataset.tab !== pTab) { $('pSheet').hidden = true; openPlayerSheet(b.dataset.tab); } };
 addEventListener('hashchange', () => { $('pSheet').hidden = true; const n = $('ssNote'); if (n) n.hidden = true; });
 function renderPlayerMarks() {
@@ -856,9 +856,38 @@ function renderStats() {
         <div class="pb-bar"><i class="seg listen" style="width:${v.listen / maxB * 100}%"></i><i class="seg read" style="width:${v.read / maxB * 100}%"></i></div></li>`;
     }).join('')}</ul></section>`;
 
+  if (Source === DriveSource && DriveSource.token) html += `<section class="chart-card" id="storageCard"><h3>Storage</h3><p class="muted small">Checking your Drive…</p></section>`;
   html += `<p class="muted small pad sync-note">${Sync.enabled ? `Saved to your Google Drive${Store.data.syncedAt ? `, last synced ${new Date(Store.data.syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}, so it's the same on every device.` : 'Saved on this device only (sign in online to sync across devices).'}</p>`;
   $('statsBody').innerHTML = html;
   $('statsBody').querySelectorAll('[data-cover]').forEach(el => { const b = findBook(el.dataset.cover); if (b) cover(el, b); });
+  fillStorage();
+}
+/* How much room is left on your Google Drive, and how much of it your books take. */
+const fmtBytes = n => n >= 1e9 ? `${(n / 1e9).toFixed(n >= 1e11 ? 0 : 1)} GB` : `${Math.round(n / 1e6)} MB`;
+async function fillStorage() {
+  const el = $('storageCard');
+  if (!el) return;
+  try {
+    const q = (await DriveSource.api('https://www.googleapis.com/drive/v3/about?fields=storageQuota')).storageQuota || {};
+    const limit = +q.limit || 0, used = +q.usage || 0;
+    let mine = 0, audioBytes = 0, audioSecs = 0;
+    for (const b of books) for (const f of Object.values(b._files || {})) {
+      mine += +f.size || 0;
+      if (f.name.endsWith('.mp3')) audioBytes += +f.size || 0;
+    }
+    for (const b of books) if (hasAudio(b)) audioSecs += bookSeconds(b);
+    const other = Math.max(0, used - mine), free = Math.max(0, limit - used);
+    const perHour = audioSecs > 3600 ? audioBytes / (audioSecs / 3600) : 14.4e6;   // what an hour of your audio takes, about 14 MB
+    const pct = n => limit ? (n / limit * 100).toFixed(2) : 0;
+    el.innerHTML = `<h3>Storage</h3>
+      <p class="st-head">${limit ? `<b>${fmtBytes(free)}</b> free of ${fmtBytes(limit)}` : `<b>${fmtBytes(used)}</b> used · no limit`}</p>
+      ${limit ? `<div class="st-bar" role="img" aria-label="${esc(`Your books ${fmtBytes(mine)}, everything else ${fmtBytes(other)}, free ${fmtBytes(free)}`)}">
+        <i class="seg listen" style="width:${pct(mine)}%"></i><i class="seg other" style="width:${pct(other)}%"></i></div>` : ''}
+      <div class="legend st-legend"><span><i class="sw-listen"></i>Your books ${fmtBytes(mine)}</span><span><i class="sw-other"></i>Everything else ${fmtBytes(other)}</span>${limit ? `<span><i class="sw-free"></i>Free ${fmtBytes(free)}</span>` : ''}</div>
+      ${limit ? `<p class="muted small">Room for about ${Math.floor(free / perHour).toLocaleString()} more hours of audio. Everything else is the rest of your Drive, Gmail and Google Photos.</p>` : ''}`;
+  } catch (e) {
+    el.innerHTML = `<h3>Storage</h3><p class="muted small">Couldn't check your Drive storage right now.</p>`;
+  }
 }
 /* Hover / tap tooltips for the charts */
 (() => {

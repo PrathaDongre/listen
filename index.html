@@ -30,6 +30,7 @@
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5v14l11.5-7z" fill="currentColor"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="3.5" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.5 4h11v16L12 16l-5.5 4z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h0M12 12h0M19 12h0" stroke-width="3"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h0M4.5 12h0M4.5 18h0" stroke-width="2.6"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
   <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/></symbol>
@@ -123,7 +124,6 @@
       <span id="pChapter" class="chapter-name"></span>
     </div>
     <button class="icon" id="pSearchBtn" aria-label="Search this book" title="Search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
-    <button class="icon" id="pMarksBtn" aria-label="Highlights and notes" title="Highlights and notes"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></button>
     <button class="icon" id="toReader" aria-label="Read the book" title="Read the book"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg></button>
   </header>
 
@@ -133,7 +133,6 @@
       <button id="pgPrev" class="pg-btn" aria-label="Previous page"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button>
       <span id="pgNum" class="pg-num"></span>
       <button id="pgNext" class="pg-btn" aria-label="Next page"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button>
-      <button id="pgCols" class="pg-btn pg-cols" aria-label="Show two pages side by side" title="One page or two side by side"></button>
     </div>
     <div id="rsvpView" class="rsvp" hidden>
       <div class="sr-bar">
@@ -168,6 +167,16 @@
       <span id="tLeft" class="time">-0:00</span>
     </div>
     <div class="transport">
+      <div class="p-more" id="pMore">
+        <button class="view-btn" id="pMoreBtn" aria-label="View: pages, text options, highlights and notes" aria-haspopup="menu" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg><span>View</span></button>
+        <div id="pMenu" class="p-menu" role="menu" hidden>
+          <div class="pm-row" id="pmLayout"><span>Pages</span>
+            <div class="seg" role="group" aria-label="Pages"><button data-cols="1">One</button><button data-cols="2">Two</button></div>
+          </div>
+          <button role="menuitem" id="pmText"><span class="pm-aa" aria-hidden="true">Aa</span>Text options</button>
+          <button role="menuitem" id="pmMarks"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>Highlights &amp; notes</button>
+        </div>
+      </div>
       <button class="icon" id="prevCh" aria-label="Previous chapter"><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></button>
       <button class="icon skip" id="back15" aria-label="Back 15 seconds"><svg class="ic" aria-hidden="true"><use href="#i-ccw"/></svg><small>15</small></button>
       <button id="play" class="play" aria-label="Play"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></button>
@@ -188,6 +197,36 @@
     </div>
     <button id="stat" class="stat" title="Tap for another stat"></button>
   </footer>
+
+  <!-- Follow-along text options -->
+  <div id="fvSettings" class="sheet settings" hidden>
+    <div class="sheet-head"><b>Follow-along text</b><button class="icon" data-close="fvSettings" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="set-row"><span>Font</span>
+      <select id="fvFont">
+        <option value="">Default (Iowan)</option>
+        <option value="Literata">Literata</option>
+        <option value="Georgia">Georgia</option>
+        <option value="Palatino">Palatino</option>
+        <option value="Source Serif 4">Source Serif</option>
+        <option value="Inter">Inter (sans)</option>
+        <option value="Atkinson Hyperlegible">Atkinson Hyperlegible</option>
+        <option value="Lexend">Lexend (easy reading)</option>
+      </select>
+    </div>
+    <div class="set-row"><span>Size</span>
+      <div class="stepper"><button data-fv="size" data-d="-10" aria-label="Smaller text">A−</button><output id="fvSize">100%</output><button data-fv="size" data-d="10" aria-label="Larger text">A+</button></div>
+    </div>
+    <div class="set-row"><span>Line spacing</span>
+      <div class="stepper"><button data-fv="leading" data-d="-0.1" aria-label="Tighter lines">−</button><output id="fvLeading">1.7</output><button data-fv="leading" data-d="0.1" aria-label="Looser lines">+</button></div>
+    </div>
+    <div class="set-row"><span>Margins</span>
+      <div class="seg" data-fvset="margin"><button data-v="s">S</button><button data-v="m">M</button><button data-v="l">L</button></div>
+    </div>
+    <div class="set-row"><span>Alignment</span>
+      <div class="seg" data-fvset="align"><button data-v="left">Left</button><button data-v="justify">Justify</button></div>
+    </div>
+    <div class="set-row"><span></span><button id="fvReset" class="link-btn">Reset to default</button></div>
+  </div>
 
   <!-- Search and highlights -->
   <div id="pSheet" class="sheet p-sheet" hidden>
@@ -234,6 +273,7 @@
       <button class="icon" id="rMarkBtn" aria-label="Bookmark this page" title="Bookmark this page"><svg class="ic" aria-hidden="true"><use href="#i-bookmark"/></svg></button>
       <button class="icon" id="rTocBtn" aria-label="Contents, bookmarks and highlights"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></button>
       <button class="icon" id="rSetBtn" aria-label="Display settings">Aa</button>
+      <button class="icon" id="rListenBtn" aria-label="Back to listening" title="Back to listening"><svg class="ic" aria-hidden="true"><use href="#i-headphones"/></svg></button>
     </header>
     <div id="rFrame" class="r-frame">
       <div id="rStage" class="r-stage"></div>
