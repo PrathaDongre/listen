@@ -917,7 +917,6 @@ function allClippings() {
 Hooks.libraryShown = () => {
   const n = allClippings().length;
   $('nbMini').innerHTML = nbCover(n);
-  $('nbCount').textContent = n ? plural(n, 'clipping') : 'No clippings yet';
 };
 Hooks.showNotebook = () => {
   show('notebook');
@@ -965,7 +964,7 @@ async function artCredits() {
     const c = await (await fetch('art/credits.json')).json();
     const d = document.createElement('details');
     d.className = 'nb-credits';
-    d.innerHTML = `<summary>Cover art</summary><ul>${Object.values(c).map(x => `<li><a href="${esc(x.source)}" target="_blank" rel="noopener">${esc(x.title)}</a>${x.artist ? `, ${esc(x.artist)}` : ''} <span class="muted">(${esc(x.license)}${x.for && !/botanical|stamp|frame/.test(x.for) ? `; for ${esc(x.for)}` : ''})</span></li>`).join('')}</ul>`;
+    d.innerHTML = `<summary>Cover art</summary><ul>${Object.values(c).map(x => `<li>${x.source ? `<a href="${esc(x.source)}" target="_blank" rel="noopener">${esc(x.title)}</a>` : esc(x.title)}${x.artist ? `, ${esc(x.artist)}` : ''} <span class="muted">(${esc(x.license)}${x.for && !/botanical|stamp|frame/.test(x.for) ? `; for ${esc(x.for)}` : ''})</span></li>`).join('')}</ul>`;
     $('nbBody').appendChild(d);
   } catch {}
 }

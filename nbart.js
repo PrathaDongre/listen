@@ -86,8 +86,8 @@ function frame(body, name) {
 /* Gallery: a leather-bound book crowded with framed paintings, stamps, plates and quotes, like a collector's scrapbook.
  * Three columns, 3-unit gaps. */
 NB.cover = count => { uid++; stampN = 0; return frame(`
-  ${gilt('piranesi', 8, 8, 76, 60, 'xMidYMid', 'frame-louis-wide')}${quote(QUOTES[0], 8, 71, 76, 40, true)}${label(8, 114, 76, 40)}
-  ${gilt('nevsky', 8, 157, 76, 72, 'xMidYMid', 'frame-louis')}${gilt('moonlane', 8, 232, 76, 80, 'xMidYMid', 'frame-leaf')}
+  ${gilt('nevsky', 8, 8, 76, 60, 'xMidYMid', 'frame-louis-wide')}${quote(QUOTES[0], 8, 71, 76, 40, true)}${label(8, 114, 76, 40)}
+  ${gilt('piranesi-sea', 8, 157, 76, 155, 'xMidYMid', 'frame-rococo')}
   ${plate('rose', 87, 8, 26, 60, 'xMidYMin')}${gilt('ruins', 116, 8, 41, 60, 'xMaxYMid', 'frame-rococo')}${gilt('cat', 87, 71, 70, 80, 'xMidYMax', 'frame-rococo')}
   ${stamp('city', 87, 154, 33, 46, '3k')}${gilt('bookworm', 123, 154, 34, 46, 'xMidYMin', 'frame-leaf')}
   ${stamp('ice', 87, 203, 33, 46, '12')}${gilt('death', 123, 203, 34, 46, 'xMidYMid', 'frame-louis')}

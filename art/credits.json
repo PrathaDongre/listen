@@ -87,22 +87,6 @@
   "license": "Public domain",
   "source": "https://commons.wikimedia.org/wiki/File:Penny_black.jpg"
  },
- "piranesi": {
-  "file": "piranesi.jpg",
-  "for": "Piranesi",
-  "title": "Carceri d'Invenzione",
-  "artist": "Giovanni Battista Piranesi",
-  "license": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:Giovanni_Battista_Piranesi_-_Carceri_d%27Invenzione_-_WGA17843.jpg"
- },
- "moonlane": {
-  "file": "moonlane.jpg",
-  "for": "Jane Eyre",
-  "title": "Shipping on the Clyde",
-  "artist": "John Atkinson Grimshaw",
-  "license": "Public domain",
-  "source": "https://commons.wikimedia.org/wiki/File:John_Atkinson_Grimshaw_-_Shipping_on_the_Clyde_(1881).jpg"
- },
  "nevsky": {
   "file": "nevsky.jpg",
   "for": "White Nights",
@@ -158,5 +142,13 @@
   "artist": "",
   "license": "CC0",
   "source": "https://commons.wikimedia.org/wiki/File:Louis_XIV_style_Ovolo_frame_MET_SF-1975-1-2536.jpg"
+ },
+ "piranesi-sea": {
+  "file": "piranesi-sea.jpg",
+  "for": "Piranesi",
+  "title": "Halls and tides (collage)",
+  "artist": "",
+  "license": "your own pick",
+  "source": ""
  }
 }
