@@ -344,12 +344,28 @@ async function loadLookup(term, src) {
     const html = src === 'dict' ? await dictionary(term) : await wikipedia(term);
     if (seq === lookupSeq) body.innerHTML = html;
   } catch (e) {
-    if (seq === lookupSeq) body.innerHTML = `<p class="muted">${src === 'dict' ? 'No dictionary entry found.' : 'Nothing found on Wikipedia.'} Try the other tab or “Search the web”.</p>`;
+    // No dictionary entry (usually a name or place): show Wikipedia instead of a dead end.
+    if (src === 'dict' && seq === lookupSeq) {
+      try {
+        const html = await wikipedia(term);
+        if (seq === lookupSeq) {
+          document.querySelectorAll('.lk-tabs button').forEach(b => b.classList.toggle('on', b.dataset.src === 'wiki'));
+          body.innerHTML = `<p class="muted small">Not in the dictionary — here’s Wikipedia.</p>` + html;
+        }
+      } catch { if (seq === lookupSeq) body.innerHTML = `<p class="muted">Nothing found in the dictionary or Wikipedia. Try “Search the web”.</p>`; }
+    } else if (seq === lookupSeq) body.innerHTML = `<p class="muted">${src === 'dict' ? 'No dictionary entry found.' : 'Nothing found on Wikipedia.'} Try the other tab or “Search the web”.</p>`;
   }
   body.querySelectorAll('[data-wiki]').forEach(a => a.onclick = ev => { ev.preventDefault(); loadWikiPage(a.dataset.wiki); });
 }
 async function dictionary(term) {
-  const word = term.split(/\s+/)[0].toLowerCase();
+  const raw = term.split(/\s+/)[0].replace(/[\u2018\u2019\u02bc`]/g, "'");
+  const base = raw.replace(/'s$/i, '').replace(/^'+|'+$/g, '');
+  const tries = [...new Set([raw.toLowerCase(), base.toLowerCase(), base])].filter(Boolean);
+  for (const w of tries) { try { return await freeDict(w); } catch {} }
+  for (const w of [...new Set([base, base.toLowerCase(), raw])]) { try { return await wiktionary(w); } catch {} }
+  throw new Error('none');
+}
+async function freeDict(word) {
   const r = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${enc(word)}`);
   if (!r.ok) throw new Error('none');
   const entries = await r.json();
@@ -362,6 +378,24 @@ async function dictionary(term) {
     html += '</ol>';
   }
   return html;
+}
+/* Fallback: Wiktionary knows contractions, names, rare and archaic words. Its definitions come as HTML, so keep only the text. */
+async function wiktionary(word) {
+  const r = await fetch(`https://en.wiktionary.org/api/rest_v1/page/definition/${enc(word)}`);
+  if (!r.ok) throw new Error('none');
+  const senses = ((await r.json()).en || []).slice(0, 4);
+  const text = h => { const d = document.createElement('div'); d.innerHTML = h || ''; return d.textContent.replace(/\s+/g, ' ').trim(); };
+  let html = '', n = 0;
+  for (const m of senses) {
+    const defs = (m.definitions || []).map(d => [text(d.definition), text(d.examples?.[0])]).filter(([t]) => t).slice(0, 3);
+    if (!defs.length) continue;
+    n++;
+    html += `<p class="lk-pos">${esc(m.partOfSpeech.toLowerCase())}</p><ol class="lk-defs">`;
+    for (const [t, ex] of defs) html += `<li>${esc(t)}${ex ? `<br><i class="muted">“${esc(ex)}”</i>` : ''}</li>`;
+    html += '</ol>';
+  }
+  if (!n) throw new Error('none');
+  return `<p class="lk-word">${esc(word)} <span class="muted small">Wiktionary</span></p>` + html;
 }
 async function wikipedia(term) {
   const r = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${enc(term)}&srlimit=6&format=json&origin=*`);
