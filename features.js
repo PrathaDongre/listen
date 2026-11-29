@@ -250,12 +250,64 @@ function showSelBar(s) {
   const bar = selBar();
   const colors = s.cfi || s.player ? Object.entries(COLORS).map(([k, c]) => `<button class="dot" data-act="hl" data-color="${k}" style="background:${c}" aria-label="Highlight ${k}"></button>`).join('') : '';
   const m = s.markId && Store.data.marks?.[s.bid]?.[s.markId];
-  bar.innerHTML = `${colors}${s.cfi || s.player ? `<button data-act="note">${m?.note ? 'Edit note' : 'Note'}</button>` : ''}
-    ${s.markId ? '<button data-act="unhl">Remove</button>' : ''}${s.markId && s.player ? '<button data-act="play">Play from here</button>' : ''}
-    <button data-act="define">Define</button><button data-act="lookup">Look up</button><button data-act="copy">Copy</button>`;
+  bar.innerHTML = `<div class="sel-row">${colors}${s.cfi || s.player ? `<button data-act="note">${m?.note ? 'Edit note' : 'Note'}</button>` : ''}
+    ${s.markId ? '<button data-act="unhl">Remove</button>' : ''}</div><div class="sel-row">${s.markId && s.player ? '<button data-act="play">Play from here</button>' : ''}
+    <button data-act="define">Define</button><button data-act="lookup">Look up</button><button data-act="copy">Copy</button></div>`;
+  bar.classList.toggle('at-top', selLow(s));
   bar.hidden = false;
 }
-function hideSelBar() { const b = $('ssSel'); if (b) b.hidden = true; sel = null; }
+/* Is the selected text in the lower part of the screen? Then the bar goes to the top, so it never covers what you picked. */
+function selLow(s) {
+  try {
+    let r, h;
+    if (s.cfi) {
+      const c = s.contents || R.rendition.getContents()[0], g = c.window.getSelection();
+      r = (g.rangeCount && String(g).trim() ? g.getRangeAt(0) : R.rendition.getRange(s.cfi)).getClientRects();
+      h = c.window.innerHeight;
+      r = [...r].filter(x => x.right > 0 && x.left < c.window.innerWidth);   // only the part on this page
+    } else {
+      const g = getSelection();
+      r = g.rangeCount && String(g).trim() ? [...g.getRangeAt(0).getClientRects()] : [words[s.a]?.el.getBoundingClientRect()];
+      h = innerHeight;
+    }
+    if (!r.length) return false;
+    const bottom = Math.max(...r.map(x => x.bottom));
+    return bottom > h * 0.55;
+  } catch { return false; }
+}
+function hideSelBar() { const b = $('ssSel'); if (b) b.hidden = true; sel = null; snapPage(); }
+/* Dragging a selection past the edge of the page can leave the book scrolled halfway between two pages. Put it back on a page. */
+function snapPage() {
+  try {
+    const m = R.rendition?.manager, d = m?.layout?.delta;
+    if (!d || $('reader').hidden || rset().flow !== 'paginated') return;
+    const x = m.container.scrollLeft, to = Math.round(x / d) * d;
+    if (Math.abs(x - to) > 2) { m.scrollTo(to, 0, true); R.rendition.reportLocation?.(); }
+  } catch {}
+}
+/* A highlight that carries on from one that ends just before it (the rest of a passage on the next page) joins it as one highlight. */
+function joinNeighbour(m, contents) {
+  try {
+    const doc = contents.document, mine = R.rendition.getRange(m.cfi);
+    for (const o of marksOf(R.id, 'highlight')) {
+      if (o.cfi.split('!')[0] !== m.cfi.split('!')[0]) continue;            // same chapter only
+      const r = R.rendition.getRange(o.cfi);
+      if (!r) continue;
+      const [a, b] = r.compareBoundaryPoints(Range.START_TO_START, mine) <= 0 ? [r, mine] : [mine, r];
+      const gap = doc.createRange();
+      if (a.compareBoundaryPoints(Range.END_TO_START, b) >= 0) { gap.collapse(true); }   // they overlap
+      else { gap.setStart(a.endContainer, a.endOffset); gap.setEnd(b.startContainer, b.startOffset); }
+      if (gap.toString().replace(/[\s\p{P}]/gu, '').length > 0) continue;   // something in between: separate highlights
+      const all = doc.createRange();
+      all.setStart(a.startContainer, a.startOffset);
+      all.setEnd(...(a.compareBoundaryPoints(Range.END_TO_END, b) >= 0 ? [a.endContainer, a.endOffset] : [b.endContainer, b.endOffset]));
+      dropMark(R.id, o.id);
+      return { ...o, ...m, id: o.id, created: o.created, note: o.note, cfi: contents.cfiFromRange(all),
+        text: all.toString().trim().replace(/\s+/g, ' '), label: o.label, pct: Math.min(o.pct ?? 100, m.pct ?? 100) };
+    }
+  } catch (e) { console.warn(e); }
+  return null;
+}
 function clearSelection() {
   try { sel?.contents?.window.getSelection().removeAllRanges(); } catch {}
   try { getSelection().removeAllRanges(); } catch {}
@@ -267,7 +319,8 @@ function onSelAction(e) {
   if (act === 'hl' || act === 'note') {
     const old = s.markId && Store.data.marks?.[s.bid]?.[s.markId];
     const color = act === 'hl' ? b.dataset.color : old?.color || 'yellow';
-    const m = old ? { ...old, color } : newMark(s, color);
+    let m = old ? { ...old, color } : newMark(s, color);
+    if (!old && m.type === 'highlight') m = joinNeighbour(m, s.contents) || m;
     putMark(s.bid, m);
     if (m.type === 'phl') paintMarks(); else drawHighlight(m);
     if (act === 'note') { clearSelection(); hideSelBar(); return openNote(s.bid, m.id); }
