@@ -1,0 +1,162 @@
+{
+ "sea": {
+  "file": "sea.jpg",
+  "for": "The Sea, the Sea",
+  "title": "A Moonlit Night at Sea",
+  "artist": "Ivan Aivazovsky",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Ivan_Konstantinovich_Aivazovsky_-_A_Moonlit_Night_at_Sea,_1885.jpg"
+ },
+ "death": {
+  "file": "death.jpg",
+  "for": "Mort",
+  "title": "Knight, Death and the Devil",
+  "artist": "Albrecht Dürer",
+  "license": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:Knight,_Death_and_the_Devil_MET_DP159049.jpg"
+ },
+ "cat": {
+  "file": "cat.jpg",
+  "for": "The Master and Margarita",
+  "title": "Three Black Cats",
+  "artist": "Carl Kahler",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Carl_Kahler_-_Three_Black_Cats.jpg"
+ },
+ "dragon": {
+  "file": "dragon.jpg",
+  "for": "Guards! Guards!",
+  "title": "Dragon Ascending Mount Fuji",
+  "artist": "Katsushika Hokusai",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Dragon_ascending_Mount_Fuji,_Katsushika_Hokusai.jpg"
+ },
+ "aurora": {
+  "file": "aurora.jpg",
+  "for": "Solaris",
+  "title": "Aurora Borealis, from The Trouvelot Astronomical Drawings",
+  "artist": "Étienne Léopold Trouvelot",
+  "license": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:%C3%89tienne_L%C3%A9opold_Trouvelot,_%E2%80%9CAurora_Borealis,_from_The_Trouvelot_Astronomical_Drawings%E2%80%9D_2006_48_4v1.jpg"
+ },
+ "bookworm": {
+  "file": "bookworm.jpg",
+  "for": "The Book Thief",
+  "title": "The Bookworm",
+  "artist": "Carl Spitzweg",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Carl_Spitzweg_-_%22The_Bookworm%22.jpg"
+ },
+ "medusa": {
+  "file": "medusa.jpg",
+  "for": "Annihilation",
+  "title": "Discomedusae, plate 8 (Art Forms in Nature)",
+  "artist": "Ernst Haeckel",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Haeckel_Discomedusae_8.jpg"
+ },
+ "ice": {
+  "file": "ice.jpg",
+  "for": "The Left Hand of Darkness",
+  "title": "The Sea of Ice",
+  "artist": "Caspar David Friedrich",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Das_Eismeer_-_Hamburger_Kunsthalle_-_02.jpg"
+ },
+ "city": {
+  "file": "city.jpg",
+  "for": "Invisible Cities",
+  "title": "The Architect's Dream",
+  "artist": "Thomas Cole",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Thomas_Cole_-_Architect%E2%80%99s_Dream_-_Google_Art_Project.jpg"
+ },
+ "rose": {
+  "file": "rose.jpg",
+  "for": "botanical",
+  "title": "Rosa centifolia Burgundiaca",
+  "artist": "Pierre-Joseph Redouté",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Rosa_centifolia_Burgundiaca.jpg"
+ },
+ "stamp": {
+  "file": "stamp.jpg",
+  "for": "stamp",
+  "title": "Penny Black",
+  "artist": "General Post Office (UK)",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Penny_black.jpg"
+ },
+ "piranesi": {
+  "file": "piranesi.jpg",
+  "for": "Piranesi",
+  "title": "Carceri d'Invenzione",
+  "artist": "Giovanni Battista Piranesi",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Giovanni_Battista_Piranesi_-_Carceri_d%27Invenzione_-_WGA17843.jpg"
+ },
+ "moonlane": {
+  "file": "moonlane.jpg",
+  "for": "Jane Eyre",
+  "title": "Shipping on the Clyde",
+  "artist": "John Atkinson Grimshaw",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:John_Atkinson_Grimshaw_-_Shipping_on_the_Clyde_(1881).jpg"
+ },
+ "nevsky": {
+  "file": "nevsky.jpg",
+  "for": "White Nights",
+  "title": "View of the Palace Embankment and Peter and Paul Fortress",
+  "artist": "Fyodor Alekseyev",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Fyodor_Alexeyev_-_View_of_the_Peter_and_Paul_Fortress_and_Palace_Embankment_-_Google_Art_Project.jpg"
+ },
+ "ruins": {
+  "file": "ruins.jpg",
+  "for": "The Secret History",
+  "title": "Landscape with the Ruins of the Round Temple",
+  "artist": "Hubert Robert",
+  "license": "Public domain",
+  "source": "https://commons.wikimedia.org/wiki/File:Hubert_Robert_-_Landscape_with_the_Ruins_of_the_Round_Temple,_with_a_Statue_of_Venus_and_a_Monument_to_Marcus_Aurelius.jpg"
+ },
+ "frame-rococo": {
+  "file": "frame-rococo.png",
+  "for": "frame",
+  "title": "Rococo picture frame (photographed by The Met, cut out and tinted gold)",
+  "artist": "",
+  "license": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:Picture_frame_(cadre)_MET_197690.jpg"
+ },
+ "frame-leaf": {
+  "file": "frame-leaf.png",
+  "for": "frame",
+  "title": "Carved leaf picture frame (photographed by The Met, cut out and tinted gold)",
+  "artist": "",
+  "license": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:Picture_Frame_MET_86W_214R2M.jpg"
+ },
+ "frame-louis": {
+  "file": "frame-louis.png",
+  "for": "frame",
+  "title": "Louis XIV-style frame (photographed by The Met, cut out and tinted gold)",
+  "artist": "",
+  "license": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:Louis_XIV-style_frame_MET_86AO_360R3.jpg"
+ },
+ "frame-louis-wide": {
+  "file": "frame-louis-wide.png",
+  "for": "frame",
+  "title": "Louis XIV-style frame (photographed by The Met, cut out and tinted gold)",
+  "artist": "",
+  "license": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:Louis_XIV-style_frame_MET_SF-1975-1-2534.jpg"
+ },
+ "frame-ovolo-wide": {
+  "file": "frame-ovolo-wide.png",
+  "for": "frame",
+  "title": "Louis XIV-style ovolo frame (photographed by The Met, cut out and tinted gold)",
+  "artist": "",
+  "license": "CC0",
+  "source": "https://commons.wikimedia.org/wiki/File:Louis_XIV_style_Ovolo_frame_MET_SF-1975-1-2536.jpg"
+ }
+}

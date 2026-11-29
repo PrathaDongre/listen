@@ -907,27 +907,7 @@ async function fillStorage() {
 /* ================================================================ the notebook: every highlight and note, from every book */
 /* The notebook's cover: a navy cloth commonplace book with a gold-stamped frame. */
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-let nbSvgId = 0;
-function nbCover(count) {
-  const id = 'nb' + (++nbSvgId);                       // unique pattern ids: the cover can be on a page twice
-  const svg = (body, label) => `<svg class="nb-svg" viewBox="0 0 240 344" role="img" aria-label="${label}">${body}</svg>`;
-  return svg(`
-    <defs><pattern id="${id}l" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 2h4M2 0v4" stroke="#fff" stroke-opacity=".035"/></pattern>
-      <linearGradient id="${id}g" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset=".09" stop-color="#000" stop-opacity="0"/><stop offset=".94" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient></defs>
-    <path d="M168 300v40l9-9 9 9v-40z" fill="#9b2f3a"/>
-    <rect x="4" y="4" width="232" height="308" rx="6" fill="#1f2b46"/>
-    <rect x="4" y="4" width="232" height="308" rx="6" fill="url(#${id}l)"/>
-    <rect x="4" y="4" width="232" height="308" rx="6" fill="url(#${id}g)"/>
-    <rect x="22" y="22" width="196" height="272" fill="none" stroke="#c9a85c" stroke-width="1.4"/>
-    <rect x="27" y="27" width="186" height="262" fill="none" stroke="#c9a85c" stroke-width=".6"/>
-    <g fill="#c9a85c">
-      <path d="M120 104l6 6-6 6-6-6z"/><path d="M96 110h14M130 110h14" stroke="#c9a85c" stroke-width="1"/>
-      <text x="120" y="160" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="27">Commonplace</text>
-      <text x="120" y="184" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="11" letter-spacing="6">BOOK</text>
-      <path d="M120 204l4 4-4 4-4-4z"/>
-      <text x="120" y="236" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="10" fill-opacity=".85">${plural(count, 'clipping')}</text>
-    </g>`, 'Classic notebook cover');
-}
+function nbCover(count) { return NBART.cover(plural(count, 'clipping')); }   // the leather scrapbook cover, in nbart.js
 function allClippings() {
   const out = [];
   for (const [bid, marks] of Object.entries(Store.data.marks || {}))
@@ -937,7 +917,7 @@ function allClippings() {
 Hooks.libraryShown = () => {
   const n = allClippings().length;
   $('nbMini').innerHTML = nbCover(n);
-  $('nbCount').textContent = n ? `${n} ${n === 1 ? 'clipping' : 'clippings'} from your books` : 'Your highlights and notes gather here';
+  $('nbCount').textContent = n ? plural(n, 'clipping') : 'No clippings yet';
 };
 Hooks.showNotebook = () => {
   show('notebook');
@@ -951,7 +931,7 @@ Hooks.showNotebook = () => {
     <p class="nb-sum">${clips.length ? `${clips.length} ${clips.length === 1 ? 'clipping' : 'clippings'} · ${order.length} ${order.length === 1 ? 'book' : 'books'} · ${notes} ${notes === 1 ? 'note' : 'notes'}` : 'Nothing clipped yet.'}</p></div>`;
   if (!clips.length) {
     html += `<section class="nb-page"><p class="muted">Select words while you listen or read, then pick a colour or tap <b>Note</b>. Every highlight and note from every book collects here.</p></section>`;
-    $('nbBody').innerHTML = html; return;
+    $('nbBody').innerHTML = html; artCredits(); return;
   }
   let num = 1;
   const start = {};
@@ -977,7 +957,18 @@ Hooks.showNotebook = () => {
   });
   $('nbBody').innerHTML = html;
   $('nbBody').querySelectorAll('[data-cover]').forEach(el => { const b = findBook(el.dataset.cover); if (b) cover(el, b); });
+  artCredits();
 };
+/* Who painted what on the cover: every picture is public domain, from Wikimedia Commons. */
+async function artCredits() {
+  try {
+    const c = await (await fetch('art/credits.json')).json();
+    const d = document.createElement('details');
+    d.className = 'nb-credits';
+    d.innerHTML = `<summary>Cover art</summary><ul>${Object.values(c).map(x => `<li><a href="${esc(x.source)}" target="_blank" rel="noopener">${esc(x.title)}</a>${x.artist ? `, ${esc(x.artist)}` : ''} <span class="muted">(${esc(x.license)}${x.for && !/botanical|stamp|frame/.test(x.for) ? `; for ${esc(x.for)}` : ''})</span></li>`).join('')}</ul>`;
+    $('nbBody').appendChild(d);
+  } catch {}
+}
 $('nbBody').addEventListener('click', e => {
   const to = e.target.closest('[data-to]');
   if (to) { e.preventDefault(); $(to.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }

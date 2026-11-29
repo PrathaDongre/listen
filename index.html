@@ -67,21 +67,15 @@
     <button class="icon" data-go="#/stats" aria-label="Reading stats" title="Stats"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg></button>
     <button class="icon" id="refreshBtn" aria-label="Refresh library" title="Refresh"><svg class="ic" aria-hidden="true"><use href="#i-cw"/></svg></button>
   </header>
+  <div class="top-row">
   <div id="hero" class="hero" hidden></div>
-  <button id="nbCard" class="nb-card" data-go="#/notebook"><span class="nb-mini" id="nbMini"></span><span class="info"><span class="label">Notebook</span><span class="t">My clippings</span><span class="c" id="nbCount"></span></span><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button>
+  <button id="nbCard" class="nb-tile" data-go="#/notebook" aria-label="My Clippings notebook"><span class="nb-mini" id="nbMini"></span><span class="t">My Clippings</span><span class="c" id="nbCount"></span></button>
+  </div>
   <div class="lib-bar">
     <h2 class="section-title" id="allTitle">All books</h2>
-    <label class="lib-sort"><span class="sr-only">Sort books</span>
-      <select id="libSort">
-        <option value="recent">Recently listened</option>
-        <option value="added">Recently added</option>
-        <option value="title">Title A–Z</option>
-        <option value="genre">Genre</option>
-      </select>
-    </label>
   </div>
   <div class="chips" id="libFilter" role="group" aria-label="Show">
-    <button data-f="all">All</button><button data-f="audio">Audiobooks</button><button data-f="speed">Speed reading</button><button data-f="done">Completed</button>
+    <button data-f="all">All</button><button data-f="recent">Recently listened</button><button data-f="added">Recently added</button><button data-f="audio">Audiobooks</button>
   </div>
   <div id="shelf" class="shelf"></div>
   <p id="empty" class="muted pad" hidden>No books yet. Books in your Audiobooks folder appear here.</p>
@@ -352,6 +346,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
 <script src="app.js"></script>
+<script src="nbart.js"></script>
 <script src="features.js"></script>
 </body>
 </html>

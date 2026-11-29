@@ -337,8 +337,9 @@ document.addEventListener('click', e => { const g = e.target.closest('[data-go]'
 $('refreshBtn').onclick = async () => { try { await loadBooks(); } catch (e) { console.error(e); } showLibrary(); };
 
 /* ---------------- library: sort and filter */
-const LIB_FILTERS = { all: 'All books', audio: 'Audiobooks', speed: 'Speed reading', done: 'Completed' };
-const libPrefs = () => ({ sort: 'recent', filter: 'all', ...(Store.data.lib || {}) });
+/* The library's chips: All shows every book stacked by genre; the rest are flat lists. */
+const LIB_FILTERS = { all: 'All books', recent: 'Recently listened', added: 'Recently added', audio: 'Audiobooks' };
+const libPrefs = () => { const p = { filter: 'all', ...(Store.data.lib || {}) }; if (!LIB_FILTERS[p.filter]) p.filter = 'all'; return p; };
 const lastOpened = b => Math.max(Store.pos(b.id)?.at || 0, Store.data.cfi?.[b.id]?.at || 0);
 const readPct = b => Store.data.cfi?.[b.id]?.pct || 0;
 const reachedEnd = b => Math.max(bookProgress(b), readPct(b)) >= 0.985;
@@ -362,19 +363,16 @@ function noteFinished(b) {
 /* Genre: what you picked (synced), else the one in the book's details on Drive. */
 const genreOf = b => Store.data.genres?.[b.id]?.g || b.genre || 'Other';
 function setGenre(b, g) { (Store.data.genres ||= {})[b.id] = { g, at: Date.now() }; Store.save(); }
-function libraryBooks({ sort, filter }) {
-  const keep = { all: () => true, audio: hasAudio, speed: textOnly, done: isDone }[filter] || (() => true);
+function libraryBooks({ filter }) {
+  const keep = { all: () => true, recent: b => lastOpened(b) > 0, added: () => true, audio: hasAudio }[filter] || (() => true);
   const byTitle = (a, b) => a.title.localeCompare(b.title);
   const order = {
-    recent: (a, b) => lastOpened(b) - lastOpened(a) || byTitle(a, b),   // books you've never opened go last, A–Z
+    all: (a, b) => genreOf(a).localeCompare(genreOf(b)) || (genreOf(a) === 'Other') - (genreOf(b) === 'Other') || byTitle(a, b),
     added: (a, b) => (b.added || 0) - (a.added || 0) || byTitle(a, b),
-    title: byTitle,
-    genre: (a, b) => genreOf(a).localeCompare(genreOf(b)) || (genreOf(a) === 'Other') - (genreOf(b) === 'Other') || byTitle(a, b),
-  }[sort] || byTitle;
+  }[filter] || ((a, b) => lastOpened(b) - lastOpened(a) || byTitle(a, b));   // the rest: most recently opened first
   return books.filter(keep).sort(order);
 }
 function setLib(k, v) { Store.data.lib = { ...libPrefs(), [k]: v }; Store.save(); showLibrary(); }
-$('libSort').onchange = () => setLib('sort', $('libSort').value);
 $('libFilter').onclick = e => { const b = e.target.closest('[data-f]'); if (b) setLib('filter', b.dataset.f); };
 
 /* ---------------- library */
@@ -385,11 +383,10 @@ function showLibrary() {
   shelf.innerHTML = '';
   $('empty').hidden = books.length > 0;
   const lib = libPrefs();
-  $('libSort').value = lib.sort;
   for (const c of $('libFilter').children) c.classList.toggle('on', c.dataset.f === lib.filter);
   const shown = libraryBooks(lib);
   $('allTitle').textContent = `${LIB_FILTERS[lib.filter]} · ${shown.length}`;
-  if (!shown.length && books.length) shelf.innerHTML = `<p class="muted shelf-empty">${lib.filter === 'done' ? 'No finished books yet.' : 'No books here yet.'}</p>`;
+  if (!shown.length && books.length) shelf.innerHTML = `<p class="muted shelf-empty">${lib.filter === 'recent' ? 'Books you open show up here.' : 'No books here yet.'}</p>`;
   const last = findBook(Store.data.last);
   $('hero').hidden = !last;
   if (last) {
@@ -403,27 +400,54 @@ function showLibrary() {
     cover(hero.firstChild, last);
     hero.onclick = () => location.hash = ch ? `#/play/${enc(last.id)}/${ch.n}` : `#/read/${enc(last.id)}`;
   }
-  let group = null;
-  for (const b of shown) {
-    if (lib.sort === 'genre' && genreOf(b) !== group) {
-      group = genreOf(b);
-      const h = document.createElement('h3');
+  if (lib.filter === 'all') return genreShelf(shelf, shown);
+  for (const b of shown) shelf.appendChild(bookCard(b));
+}
+function bookCard(b) {
+  const card = document.createElement('button');
+  card.className = 'book-card';
+  const rec = hasAudio(b) ? (b.chapters.length < b.total ? `<span class="pill on">${ic('headphones')} ${b.chapters.length}/${b.total}</span>` : `<span class="pill on">${ic('headphones')} Audio</span>`)
+    : textOnly(b) ? '<span class="pill on">Speed read</span>' : '';
+  card.innerHTML = `<div class="cover-wrap"><div class="cover"></div>${isDone(b) ? `<span class="done-badge" title="Completed" aria-label="Completed">${ic('check')}</span>` : ''}</div>
+    <span class="t">${esc(b.title)}</span><span class="a">${esc(b.author)}</span>
+    <div class="tags">${rec}${b.epub ? `<span class="pill">${ic('book')} EPUB</span>` : ''}</div>`;
+  cover(card.firstChild.firstChild, b);
+  card.onclick = () => { if (!justHeld()) location.hash = `#/book/${enc(b.id)}`; };
+  onHold(card, () => bookMenu(b));
+  return card;
+}
+/* Sorted by genre: each genre is a little stack of covers; tap it to spread its books out, tap the heading to stack them again. */
+let justOpened = null;
+function genreShelf(shelf, shown) {
+  const open = new Set(libPrefs().open || []);
+  const groups = [];
+  for (const b of shown) { const g = genreOf(b); if (groups.at(-1)?.g !== g) groups.push({ g, list: [] }); groups.at(-1).list.push(b); }
+  const toggle = g => { const o = new Set(libPrefs().open || []); o.has(g) ? o.delete(g) : (o.add(g), justOpened = g); setLib('open', [...o]); };
+  for (const { g, list } of groups) {
+    const n = `${list.length} book${list.length === 1 ? '' : 's'}`;
+    if (open.has(g)) {
+      const h = document.createElement('button');
       h.className = 'shelf-group';
-      h.innerHTML = `${esc(group)} <span>${shown.filter(x => genreOf(x) === group).length}</span>`;
+      h.setAttribute('aria-expanded', 'true');
+      h.innerHTML = `<span>${esc(g)}</span><small>${n}</small><span class="sg-close">${ic('close')} Stack</span>`;
+      h.onclick = () => toggle(g);
       shelf.appendChild(h);
+      list.forEach((b, i) => { const c = bookCard(b); if (justOpened === g) { c.classList.add('pop'); c.style.setProperty('--i', i); } shelf.appendChild(c); });
+      const br = document.createElement('div'); br.className = 'shelf-break'; shelf.appendChild(br);
+    } else {
+      const st = document.createElement('button');
+      st.className = 'genre-stack';
+      st.setAttribute('aria-expanded', 'false');
+      st.setAttribute('aria-label', `${g}, ${n}. Show them`);
+      const top = list.slice(0, 4);
+      st.innerHTML = `<div class="stack-covers" data-v="shelf" data-n="${top.length}">${top.map((_, i) => `<div class="cover s${i}"></div>`).join('')}</div>
+        <span class="t">${esc(g)}</span><span class="a">${n}${list.some(isDone) ? ` · ${list.filter(isDone).length} finished` : ''}</span>`;
+      st.querySelectorAll('.cover').forEach((el, i) => cover(el, top[i]));   // s0, the first book, sits on top
+      st.onclick = () => toggle(g);
+      shelf.appendChild(st);
     }
-    const card = document.createElement('button');
-    card.className = 'book-card';
-    const rec = hasAudio(b) ? (b.chapters.length < b.total ? `<span class="pill on">${ic('headphones')} ${b.chapters.length}/${b.total}</span>` : `<span class="pill on">${ic('headphones')} Audio</span>`)
-      : textOnly(b) ? '<span class="pill on">Speed read</span>' : '';
-    card.innerHTML = `<div class="cover-wrap"><div class="cover"></div>${isDone(b) ? `<span class="done-badge" title="Completed" aria-label="Completed">${ic('check')}</span>` : ''}</div>
-      <span class="t">${esc(b.title)}</span><span class="a">${esc(b.author)}</span>
-      <div class="tags">${rec}${b.epub ? `<span class="pill">${ic('book')} EPUB</span>` : ''}</div>`;
-    cover(card.firstChild.firstChild, b);
-    card.onclick = () => { if (!justHeld()) location.hash = `#/book/${enc(b.id)}`; };
-    onHold(card, () => bookMenu(b));
-    shelf.appendChild(card);
   }
+  justOpened = null;
 }
 
 /* ---------------- press and hold (or right-click) a book for options */
