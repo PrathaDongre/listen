@@ -228,6 +228,9 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 .sel-row:empty { display: none; }
 .rotor .sel-bar { position: absolute; bottom: 70px; max-width: calc(100% - 24px); }
 .rotor .sel-bar.at-top { bottom: auto; top: 66px; }
+.carry-pill { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 31; display: flex; align-items: center; gap: 8px;
+  padding: 6px 6px 6px 14px; border-radius: 999px; background: #2a2723; color: #f5f1e8; font-size: 14px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+.carry-pill button { padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.14); color: inherit; font-size: 13px; }
 .sel-bar button { padding: 8px 12px; border-radius: 9px; font-size: 14px; white-space: nowrap; color: inherit; }
 @media (max-width: 440px) {
   .sel-bar { flex-direction: column; gap: 2px; padding: 6px 4px; }

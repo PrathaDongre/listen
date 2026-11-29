@@ -178,6 +178,7 @@ Hooks.relocated = loc => {
   firstLoc = false;
   updateBookmarkBtn(loc);
   hideSelBar();
+  if (carry && !R.rendition.getContents().includes(carry.contents)) endCarry();
 };
 function bookmarkHere(loc = R.rendition?.currentLocation()) {
   if (!loc?.start) return null;
@@ -251,10 +252,11 @@ function showSelBar(s) {
   const colors = s.cfi || s.player ? Object.entries(COLORS).map(([k, c]) => `<button class="dot" data-act="hl" data-color="${k}" style="background:${c}" aria-label="Highlight ${k}"></button>`).join('') : '';
   const m = s.markId && Store.data.marks?.[s.bid]?.[s.markId];
   bar.innerHTML = `<div class="sel-row">${colors}${s.cfi || s.player ? `<button data-act="note">${m?.note ? 'Edit note' : 'Note'}</button>` : ''}
-    ${s.markId ? '<button data-act="unhl">Remove</button>' : ''}</div><div class="sel-row">${s.markId && s.player ? '<button data-act="play">Play from here</button>' : ''}
+    ${s.markId ? '<button data-act="unhl">Remove</button>' : ''}${s.cfi && !s.markId && rset().flow === 'paginated' ? '<button data-act="cont" title="Carry this selection on to the next page">Next page ›</button>' : ''}</div><div class="sel-row">${s.markId && s.player ? '<button data-act="play">Play from here</button>' : ''}
     <button data-act="define">Define</button><button data-act="lookup">Look up</button><button data-act="copy">Copy</button></div>`;
   bar.classList.toggle('at-top', selLow(s));
   bar.hidden = false;
+  if ($('ssCarry')) $('ssCarry').hidden = true;
 }
 /* Is the selected text in the lower part of the screen? Then the bar goes to the top, so it never covers what you picked. */
 function selLow(s) {
@@ -275,7 +277,7 @@ function selLow(s) {
     return bottom > h * 0.55;
   } catch { return false; }
 }
-function hideSelBar() { const b = $('ssSel'); if (b) b.hidden = true; sel = null; snapPage(); }
+function hideSelBar() { const b = $('ssSel'); if (b) b.hidden = true; sel = null; snapPage(); if (carry && $('ssCarry')) $('ssCarry').hidden = false; }
 /* Dragging a selection past the edge of the page can leave the book scrolled halfway between two pages. Put it back on a page. */
 function snapPage() {
   try {
@@ -327,13 +329,50 @@ function onSelAction(e) {
     toast('Highlighted');
   } else if (act === 'unhl') { dropMark(s.bid, s.markId); toast('Highlight removed'); }
   else if (act === 'play') playFrom(s.a);
+  else if (act === 'cont') { return carryOn(s); }
   else if (act === 'copy') { navigator.clipboard?.writeText(s.text).then(() => toast('Copied')).catch(() => {}); }
   else if (act === 'define' || act === 'lookup') openLookup(s.text, act === 'define' ? 'dict' : 'wiki');
+  clearSelection(); hideSelBar(); endCarry();
+}
+/* Selecting across a page turn: "Next page ›" keeps where the selection started, turns the page,
+   and the next thing you select there is joined on to it. */
+let carry = null;   // { range, contents, cfi }
+function carryOn(s) {
+  const g = s.contents.window.getSelection();
+  if (!g.rangeCount) return;
+  const r = carry && carry.contents === s.contents ? carry.range : g.getRangeAt(0).cloneRange();
+  endCarry();
+  carry = { range: r, contents: s.contents, cfi: s.cfi };
+  try { R.rendition.annotations.highlight(s.cfi, {}, null, 'ss-carry', { fill: '#7d3c6c', 'fill-opacity': '0.22' }); } catch {}
   clearSelection(); hideSelBar();
+  go(1);
+  let pill = $('ssCarry');
+  if (!pill) {
+    pill = document.createElement('div'); pill.id = 'ssCarry'; pill.className = 'carry-pill';
+    pill.innerHTML = `<span>Now select where it ends</span><button>Cancel</button>`;
+    pill.querySelector('button').onclick = endCarry;
+  }
+  $('rotor').appendChild(pill); pill.hidden = false;
+}
+function endCarry() {
+  if (carry) try { R.rendition.annotations.remove(carry.cfi, 'highlight'); } catch {}
+  carry = null;
+  const p = $('ssCarry'); if (p) p.hidden = true;
 }
 Hooks.selected = (cfi, contents) => {
-  const text = String(contents.window.getSelection()).trim().replace(/\s+/g, ' ');
-  if (text) showSelBar({ text, cfi, contents, bid: R.id });
+  const g = contents.window.getSelection();
+  let text = String(g).trim().replace(/\s+/g, ' ');
+  if (!text) return;
+  if (carry && carry.contents === contents && g.rangeCount) {
+    const now = g.getRangeAt(0), all = contents.document.createRange();
+    if (carry.range.compareBoundaryPoints(Range.START_TO_END, now) <= 0) {     // the new part comes after where it started
+      all.setStart(carry.range.startContainer, carry.range.startOffset);
+      all.setEnd(now.endContainer, now.endOffset);
+      cfi = contents.cfiFromRange(all);
+      text = all.toString().trim().replace(/\s+/g, ' ');
+    }
+  }
+  showSelBar({ text, cfi, contents, bid: R.id });
 };
 function openMarkMenu(id) {
   const m = Store.data.marks?.[R.id]?.[id];
@@ -360,7 +399,16 @@ for (const ev of ['mouseup', 'touchend']) $('textView').addEventListener(ev, () 
   const w = !$('player').hidden && selectedWords();
   if (w) showSelBar({ ...w, player: true, bid: book.id }); else if (!String(getSelection()).trim()) hideSelBar();
 }, 30));
-document.addEventListener('selectionchange', () => { if (!$('player').hidden && !String(getSelection()).trim()) setTimeout(() => { if (!String(getSelection()).trim() && sel && !sel.cfi && !sel.markId) hideSelBar(); }, 200); });
+let selTimer = 0;
+document.addEventListener('selectionchange', () => {
+  if ($('player').hidden) return;
+  clearTimeout(selTimer);
+  selTimer = setTimeout(() => {
+    if (!String(getSelection()).trim()) { if (sel && !sel.cfi && !sel.markId) hideSelBar(); return; }
+    const w = selectedWords();      // a long-press on a phone selects a word with no touchend afterwards
+    if (w && !(sel && sel.player && sel.a === w.a && sel.b === w.b && !sel.markId)) showSelBar({ ...w, player: true, bid: book.id });
+  }, 300);
+});
 addEventListener('hashchange', hideSelBar);
 
 /* The little look-up window: a dictionary definition, or Wikipedia results. */
