@@ -614,3 +614,14 @@ html, body, button, a, input, label, .controls, .text-view, .rsvp { touch-action
 .nb-credits summary { cursor: pointer; }
 .nb-credits ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.5; }
 .nb-credits a { color: inherit; }
+
+/* Bigger screens (iPad, Mac): a wider library with larger book stacks. */
+@media (min-width: 760px) {
+  #library { max-width: min(1240px, 94vw); }
+  #library .shelf { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 34px 28px; padding: 0 24px 48px; }
+  #library .genre-stack .t { font-size: 18px; }
+  #library .genre-stack .a { font-size: 15px; }
+}
+@media (min-width: 1200px) {
+  #library .shelf { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+}
