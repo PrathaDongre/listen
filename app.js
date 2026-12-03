@@ -322,14 +322,14 @@ async function route() {
   render(view, id, n);
 }
 function render(view, id, n) {
-  if (view === 'book' || view === 'play') bookTheme(findBook(id)); else bookTheme(null);
+  if (view === 'book' || view === 'play') bookTheme(findBook(id)); else if (!(view === 'notebook' && id)) bookTheme(null);
   if (view !== 'read') closeReader();
   if (view !== 'play' && SR.playing) stopSilent();     // silent reading only runs while you're looking at it
   if (view === 'book') return showBook(findBook(id));
   if (view === 'play') return showPlayer(findBook(id), +n);
   if (view === 'read') return openReader(findBook(id));
   if (view === 'stats') return Hooks.showStats();
-  if (view === 'notebook') return Hooks.showNotebook();
+  if (view === 'notebook') { if (id) bookTheme(findBook(id)); return Hooks.showNotebook(id); }
   showLibrary();
 }
 addEventListener('hashchange', route);

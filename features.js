@@ -251,11 +251,11 @@ function showSelBar(s) {
   const bar = selBar();
   const colors = s.cfi || s.player ? Object.entries(COLORS).map(([k, c]) => `<button class="dot" data-act="hl" data-color="${k}" style="background:${c}" aria-label="Highlight ${k}"></button>`).join('') : '';
   const m = s.markId && Store.data.marks?.[s.bid]?.[s.markId];
-  const more = !s.markId && !s.player && wholeSentence(s);
+  const more = !s.markId && (!s.player || s.dragged) && wholeSentence(s);
   const hint = s.pick ? '<div class="sel-row sel-suggest"><span>Hold another sentence to add it</span></div>'
     : more ? '<div class="sel-row sel-suggest"><button data-act="sent">Select the whole sentence</button></div>' : '';
-  bar.innerHTML = `${hint}<div class="sel-row">${colors}${s.cfi || s.player ? `<button data-act="note">${m?.note ? 'Edit note' : 'Note'}</button>` : ''}
-    ${s.markId ? '<button data-act="unhl">Remove</button>' : ''}${s.cfi && !s.markId && rset().flow === 'paginated' ? '<button data-act="cont" title="Carry this selection on to the next page">Next page ›</button>' : ''}</div><div class="sel-row">${s.markId && s.player ? '<button data-act="play">Play from here</button>' : ''}
+  bar.innerHTML = `${hint}<div class="sel-row">${colors}${s.cfi || s.player ? `<button data-act="note">${m?.note ? 'Edit note' : 'Add note'}</button>` : ''}
+    ${s.markId ? '<button data-act="unhl">Delete</button>' : ''}${s.cfi && !s.markId && rset().flow === 'paginated' ? '<button data-act="cont" title="Carry this selection on to the next page">Next page ›</button>' : ''}</div><div class="sel-row">${s.markId && s.player ? '<button data-act="play">Play from here</button>' : ''}
     <button data-act="define">${s.word && s.word !== s.text ? `Define “${esc(s.word)}”` : 'Define'}</button><button data-act="lookup">Look up</button><button data-act="copy">Copy</button></div>`;
   bar.classList.toggle('at-top', selLow(s));
   bar.style.bottom = '';
@@ -366,10 +366,7 @@ function selectSentence(s) {
   const w = wholeSentence(s);
   if (!w) return;
   if (s.player) {
-    const r = document.createRange();
-    r.setStartBefore(words[w.a].el); r.setEndAfter(words[w.b].el);
-    getSelection().removeAllRanges(); getSelection().addRange(r);
-    showSelBar({ a: w.a, b: w.b, text: words.slice(w.a, w.b + 1).map(x => x.text).join(' '), player: true, bid: s.bid });
+    showPick(w.a, w.b, PK.word);
   } else {
     const g = s.contents.window.getSelection();
     g.removeAllRanges(); g.addRange(w);            // the book notices the new selection and refreshes the bar
@@ -509,10 +506,10 @@ function pickSentences(anchor, i) {
   const [a1, b1] = sentenceAround(anchor, anchor), [a2, b2] = sentenceAround(i, i);
   return [Math.min(a1, a2), Math.max(b1, b2)];
 }
-function showPick(a, b, word) {
+function showPick(a, b, word, mouse) {
   PK.a = a; PK.b = b; PK.word = word;
   paintPick(a, b);
-  showSelBar({ a, b, word: words[word]?.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''), player: true, pick: true, bid: book.id,
+  showSelBar({ a, b, word: words[word]?.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''), player: true, pick: !mouse, dragged: !!mouse, bid: book.id,
     text: words.slice(a, b + 1).map(w => w.text).join(' ') });
 }
 function endPick() { PK.a = PK.b = PK.word = -1; paintPick(-1); }
@@ -522,8 +519,8 @@ function endPick() { PK.a = PK.b = PK.word = -1; paintPick(-1); }
     if (e.button > 0) return;
     const i = wordAtPoint(e.clientX, e.clientY);
     clearTimeout(PK.timer);
-    PK.down = { x: e.clientX, y: e.clientY, i };
-    if (i < 0) return;
+    PK.down = { x: e.clientX, y: e.clientY, i, mouse: e.pointerType === 'mouse' };
+    if (i < 0 || PK.down.mouse) return;               // a mouse selects by dragging, as usual
     PK.timer = setTimeout(() => {                       // held still: pick the sentence
       if (!PK.down) return;
       PK.dragging = true; PK.at = Date.now();
@@ -537,7 +534,16 @@ function endPick() { PK.a = PK.b = PK.word = -1; paintPick(-1); }
   });
   tv.addEventListener('pointermove', e => {
     if (!PK.down) return;
-    if (!PK.dragging) { if (Math.hypot(e.clientX - PK.down.x, e.clientY - PK.down.y) > 10) { clearTimeout(PK.timer); PK.down = null; } return; }
+    const moved = Math.hypot(e.clientX - PK.down.x, e.clientY - PK.down.y);
+    if (PK.down.mouse) {                                // mouse: drag across words, word by word
+      if (!PK.dragging) { if (moved < 5 || PK.down.i < 0) return; PK.dragging = true; if (sel?.pick || PK.a >= 0) { const b0 = $('ssSel'); if (b0) b0.hidden = true; sel = null; } }
+      const j = wordAtPoint(e.clientX, e.clientY);
+      if (j < 0) return;
+      PK.a = Math.min(PK.down.i, j); PK.b = Math.max(PK.down.i, j); PK.word = PK.a === PK.b ? PK.a : -1;
+      paintPick(PK.a, PK.b);
+      return;
+    }
+    if (!PK.dragging) { if (moved > 10) { clearTimeout(PK.timer); PK.down = null; } return; }
     const i = wordAtPoint(e.clientX, e.clientY);
     if (i < 0) return;                                  // off the text: keep what's picked, never jump elsewhere
     const anc = PK.down.anchor, [a0, b0] = sentenceAround(anc, anc), [a1, b1] = sentenceAround(i, i);
@@ -547,13 +553,22 @@ function endPick() { PK.a = PK.b = PK.word = -1; paintPick(-1); }
   const up = e => {
     clearTimeout(PK.timer);
     const d = PK.down; PK.down = null;
-    if (PK.dragging) { PK.dragging = false; PK.at = Date.now(); return; }
+    if (PK.dragging) {
+      PK.dragging = false; PK.at = Date.now();
+      if (d?.mouse && PK.a >= 0) showPick(PK.a, PK.b, PK.word >= 0 ? PK.word : -1, true);
+      return;
+    }
     // a tap while something is picked puts it away (and isn't also a tap on the word)
     if (d && PK.a >= 0 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10 && !e.target.closest?.('#ssSel')) { hideSelBar(); PK.at = Date.now(); }
   };
   tv.addEventListener('pointerup', up); tv.addEventListener('pointercancel', up);
   tv.addEventListener('touchmove', e => { if (PK.dragging) e.preventDefault(); }, { passive: false });   // sliding picks, it doesn't scroll
   tv.addEventListener('contextmenu', e => e.preventDefault());
+  tv.addEventListener('dblclick', e => {               // mouse: double-click a word for its sentence
+    const i = wordAtPoint(e.clientX, e.clientY);
+    if (i < 0) return;
+    const [a, b] = sentenceAround(i, i); showPick(a, b, i); PK.at = Date.now();
+  });
   tv.addEventListener('touchend', e => { if (PK.dragging || Date.now() - PK.at < 450) e.stopPropagation(); }, true);   // not a page swipe
   // A tap just after picking is the end of the hold; a tap while something is picked puts it away.
   tv.addEventListener('click', e => {
@@ -753,6 +768,7 @@ function openNote(bid, id) {
         toast(note ? 'Note saved' : 'Note removed');
         if (!$('pSheet').hidden) renderPlayerMarks();
         if (!$('rToc').hidden) renderTabs();
+        nbRefresh();
       }
       box.hidden = true;
     };
@@ -1205,46 +1221,110 @@ Hooks.libraryShown = () => {
   const n = allClippings().length;
   $('nbMini').innerHTML = nbCover(n);
 };
-Hooks.showNotebook = () => {
-  show('notebook');
+/* The notebook opens on its cover and contents; each book has its own page, in that book's colours. */
+function notebookData() {
   const clips = allClippings(), byBook = {};
   for (const c of clips) (byBook[c.bid] ||= []).push(c);
   const order = Object.keys(byBook).sort((a, b) => Math.max(...byBook[b].map(c => c.created || c.at)) - Math.max(...byBook[a].map(c => c.created || c.at)));
   const key = c => c.type === 'phl' ? [0, c.n, c.a] : [1, c.pct ?? 0, c.created || 0];
   for (const id of order) byBook[id].sort((x, y) => { const p = key(x), q = key(y); return p[0] - q[0] || p[1] - q[1] || p[2] - q[2]; });
+  return { clips, byBook, order };
+}
+let nbOpen = null;      // the book whose page is showing
+Hooks.showNotebook = id => {
+  show('notebook');
+  const { clips, byBook, order } = notebookData();
+  if (id && !byBook[id]) id = null;                 // its last clipping was just deleted
+  nbOpen = id || null;
+  $('notebook').classList.toggle('nb-on-book', !!id);
+  const title = $('notebook').querySelector('.chapter-name');
+  const back = $('notebook').querySelector('.top [data-go]');
+  if (id) { title.textContent = 'My Clippings'; back.dataset.go = '#/notebook'; back.setAttribute('aria-label', 'Back to contents'); }
+  else { title.textContent = 'Notebook'; back.dataset.go = '#/'; back.setAttribute('aria-label', 'Back to library'); }
+  if (id) return nbBookPage(id, byBook, order);
   const notes = clips.filter(c => c.note).length;
   let html = `<div class="nb-hero">${nbCover(clips.length)}
-    <p class="nb-sum">${clips.length ? `${clips.length} ${clips.length === 1 ? 'clipping' : 'clippings'} · ${order.length} ${order.length === 1 ? 'book' : 'books'} · ${notes} ${notes === 1 ? 'note' : 'notes'}` : 'Nothing clipped yet.'}</p></div>`;
+    <p class="nb-sum">${clips.length ? `${plural(clips.length, 'clipping')} · ${plural(order.length, 'book')} · ${plural(notes, 'note')}` : 'Nothing clipped yet.'}</p></div>`;
   if (!clips.length) {
-    html += `<section class="nb-page"><p class="muted">Select words while you listen or read, then pick a colour or tap <b>Note</b>. Every highlight and note from every book collects here.</p></section>`;
+    html += `<section class="nb-page"><p class="muted">Select words while you listen or read, then pick a colour or tap <b>Add note</b>. Every highlight and note from every book collects here.</p></section>`;
     $('nbBody').innerHTML = html; artCredits(); return;
   }
-  let num = 1;
-  const start = {};
-  for (const id of order) { start[id] = num; num += byBook[id].length; }
-  html += `<section class="nb-page nb-toc" id="nb-toc"><h2>Contents</h2><ol>${order.map((id, i) => {
-    const b = findBook(id);
-    return `<li><a href="#" data-to="nb-${i}"><span class="tn">${i + 1}</span><span class="tt">${esc(b?.title || id)}<small>${byBook[id].length} ${byBook[id].length === 1 ? 'clipping' : 'clippings'}</small></span><span class="dots"></span><span class="pg">${start[id]}</span></a></li>`;
+  html += `<section class="nb-page nb-toc" id="nb-toc"><h2>Contents</h2><ol>${order.map((bid, i) => {
+    const b = findBook(bid), n = byBook[bid].length, nn = byBook[bid].filter(c => c.note).length;
+    return `<li><a href="#/notebook/${enc(bid)}"><span class="tn">${i + 1}</span><span class="tt">${esc(b?.title || bid)}<small>${plural(n, 'clipping')}${nn ? ` · ${plural(nn, 'note')}` : ''}</small></span><span class="dots"></span><span class="pg">${ic('right')}</span></a></li>`;
   }).join('')}</ol></section>`;
-  order.forEach((id, i) => {
-    const b = findBook(id), list = byBook[id], nn = list.filter(c => c.note).length;
-    html += `<section class="nb-page nb-book" id="nb-${i}">
-      <header class="nb-bh"><div class="cover thumb" data-cover="${esc(id)}"></div><div><span class="nb-ch">Chapter ${i + 1}</span><h3>${esc(b?.title || id)}</h3>
-        <p class="muted small">${esc(b?.author || '')}${b?.author ? ' · ' : ''}${list.length} ${list.length === 1 ? 'clipping' : 'clippings'}${nn ? ` · ${nn} ${nn === 1 ? 'note' : 'notes'}` : ''}</p></div></header>
-      ${list.map((c, k) => `<article class="clip" style="--hl:${COLORS[c.color] || COLORS.yellow}">
-        <span class="cn">${start[id] + k}</span>
-        <blockquote>${esc(c.text)}</blockquote>
-        ${c.note ? `<p class="cnote">${esc(c.note)}</p>` : ''}
-        <p class="cm"><span>${esc(c.label || '')}${c.label ? ' · ' : ''}${new Date(c.created || c.at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-          ${b ? `<button class="cgo" data-bid="${esc(id)}" data-mid="${esc(c.id)}">${c.type === 'phl' ? 'Listen' : 'Read'} here ${ic('right')}</button>` : ''}</p>
-      </article>`).join('')}
-      <a href="#" class="nb-up" data-to="nb-toc">Back to contents</a>
-    </section>`;
-  });
   $('nbBody').innerHTML = html;
-  $('nbBody').querySelectorAll('[data-cover]').forEach(el => { const b = findBook(el.dataset.cover); if (b) cover(el, b); });
   artCredits();
+  scrollTo(0, 0);
 };
+function nbBookPage(id, byBook, order) {
+  const b = findBook(id), list = byBook[id], nn = list.filter(c => c.note).length, i = order.indexOf(id);
+  const date = c => new Date(c.created || c.at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  let html = `<section class="nb-page nb-book" data-bid="${esc(id)}">
+    <header class="nb-bh"><div class="cover thumb" data-cover="${esc(id)}"></div><div><span class="nb-ch">Book ${i + 1} of ${order.length}</span><h3>${esc(b?.title || id)}</h3>
+      <p class="small nb-meta">${esc(b?.author || '')}${b?.author ? ' · ' : ''}${plural(list.length, 'clipping')}${nn ? ` · ${plural(nn, 'note')}` : ''}</p></div></header>`;
+  let section = null;
+  for (const c of list) {
+    const sec = c.label || '';
+    if (sec !== section) { section = sec; if (sec) html += `<h4 class="nb-sec">${esc(sec)}</h4>`; }
+    html += `<article class="clip" data-mid="${esc(c.id)}" style="--mk:${COLORS[c.color] || COLORS.yellow}">
+      <p class="cq"><mark>${esc(c.text)}</mark></p>
+      ${c.note ? `<p class="cnote">${esc(c.note)}</p>` : ''}
+      <div class="cbar"><span class="cdate">${date(c)}</span>
+        <button data-act="note">${ic('edit')}${c.note ? 'Edit note' : 'Add note'}</button>
+        ${b ? `<button data-act="go">${c.type === 'phl' ? 'Listen' : 'Read'} here</button>` : ''}
+        <button class="icon cmore" data-act="more" aria-label="More">${ic('more')}</button></div>
+    </article>`;
+  }
+  const prev = order[i - 1], next = order[i + 1];
+  html += `<nav class="nb-nav">${prev ? `<a href="#/notebook/${enc(prev)}">${ic('left')}<span>${esc(findBook(prev)?.title || prev)}</span></a>` : '<span></span>'}
+    <a href="#/notebook" class="nb-mid">Contents</a>
+    ${next ? `<a href="#/notebook/${enc(next)}" class="nb-next"><span>${esc(findBook(next)?.title || next)}</span>${ic('right')}</a>` : '<span></span>'}</nav></section>`;
+  $('nbBody').innerHTML = html;
+  $('nbBody').querySelectorAll('[data-cover]').forEach(el => { const bk = findBook(el.dataset.cover); if (bk) cover(el, bk); });
+  scrollTo(0, 0);
+}
+function nbRefresh() { if (!$('notebook').hidden) { const y = scrollY; Hooks.showNotebook(nbOpen); scrollTo(0, y); } }
+function nbGo(bid, mid) {
+  const m = Store.data.marks?.[bid]?.[mid], b = findBook(bid);
+  if (!m || !b) return;
+  if (m.type === 'phl') {
+    const loaded = book?.id === b.id && chapter?.n === m.n && words.length;
+    if (!loaded) { pendingFlash = { bookId: b.id, n: m.n, a: m.a, b: m.b }; Store.setPos(b.id, m.n, m.t ?? 0); }
+    location.hash = `#/play/${enc(b.id)}/${m.n}`;
+    if (loaded) setTimeout(() => jumpTo(m.n, m.a, m.b, m.t), 80);    // that chapter is already open in the player
+  } else {
+    (Store.data.cfi ||= {})[b.id] = { cfi: m.cfi, at: Date.now() }; Store.save();
+    location.hash = `#/read/${enc(b.id)}`;
+  }
+}
+function nbMore(bid, mid) {
+  const m = Store.data.marks?.[bid]?.[mid];
+  if (!m) return;
+  const head = `<b>Clipping</b><span>${esc(m.text.slice(0, 80))}${m.text.length > 80 ? '…' : ''}</span>`;
+  const recolour = () => actionSheet(head, Object.keys(COLORS).map(k => ({ label: k[0].toUpperCase() + k.slice(1), icon: 'dot', on: k === (m.color || 'yellow'),
+    run: () => { putMark(bid, { ...m, color: k }); nbRefresh(); } })));
+  actionSheet(head, [
+    { label: 'Change colour', icon: 'dot', run: () => setTimeout(recolour) },
+    ...(m.note ? [{ label: 'Delete note', icon: 'close', run: () => { putMark(bid, { ...m, note: '' }); toast('Note deleted'); nbRefresh(); } }] : []),
+    { label: 'Delete highlight', icon: 'trash', run: () => nbDelete(bid, mid) },
+  ]);
+}
+function nbDelete(bid, mid) {
+  const m = Store.data.marks?.[bid]?.[mid];
+  if (!m) return;
+  dropMark(bid, mid);
+  nbRefresh();
+  toastUndo(m.note ? 'Highlight and note deleted' : 'Highlight deleted', () => { putMark(bid, { ...m, deleted: false }); nbRefresh(); });
+}
+/* A toast with an Undo button, for deleting things. */
+function toastUndo(msg, undo) {
+  toast(msg, 5000);
+  const el = $('ssToast'), btn = document.createElement('button');
+  btn.className = 'toast-undo'; btn.textContent = 'Undo';
+  btn.onclick = () => { el.hidden = true; undo(); };
+  el.appendChild(btn);
+}
 /* Who painted what on the cover: every picture is public domain, from Wikimedia Commons. */
 async function artCredits() {
   try {
@@ -1256,19 +1336,10 @@ async function artCredits() {
   } catch {}
 }
 $('nbBody').addEventListener('click', e => {
-  const to = e.target.closest('[data-to]');
-  if (to) { e.preventDefault(); $(to.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-  const go = e.target.closest('.cgo');
-  if (!go) return;
-  const m = Store.data.marks?.[go.dataset.bid]?.[go.dataset.mid], b = findBook(go.dataset.bid);
-  if (!m || !b) return;
-  if (m.type === 'phl') {
-    const loaded = book?.id === b.id && chapter?.n === m.n && words.length;
-    if (!loaded) { pendingFlash = { bookId: b.id, n: m.n, a: m.a, b: m.b }; Store.setPos(b.id, m.n, m.t ?? 0); }
-    location.hash = `#/play/${enc(b.id)}/${m.n}`;
-    if (loaded) setTimeout(() => jumpTo(m.n, m.a, m.b, m.t), 80);    // that chapter is already open in the player
-  } else {
-    (Store.data.cfi ||= {})[b.id] = { cfi: m.cfi, at: Date.now() }; Store.save();
-    location.hash = `#/read/${enc(b.id)}`;
-  }
+  const btn = e.target.closest('[data-act]'), clip = e.target.closest('.clip');
+  if (!btn || !clip) return;
+  const bid = clip.closest('[data-bid]').dataset.bid, mid = clip.dataset.mid, act = btn.dataset.act;
+  if (act === 'go') nbGo(bid, mid);
+  else if (act === 'note') openNote(bid, mid);
+  else if (act === 'more') nbMore(bid, mid);
 });
