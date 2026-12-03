@@ -251,10 +251,18 @@ function showSelBar(s) {
   const bar = selBar();
   const colors = s.cfi || s.player ? Object.entries(COLORS).map(([k, c]) => `<button class="dot" data-act="hl" data-color="${k}" style="background:${c}" aria-label="Highlight ${k}"></button>`).join('') : '';
   const m = s.markId && Store.data.marks?.[s.bid]?.[s.markId];
-  bar.innerHTML = `<div class="sel-row">${colors}${s.cfi || s.player ? `<button data-act="note">${m?.note ? 'Edit note' : 'Note'}</button>` : ''}
+  const more = !s.markId && !s.player && wholeSentence(s);
+  const hint = s.pick ? '<div class="sel-row sel-suggest"><span>Hold another sentence to add it</span></div>'
+    : more ? '<div class="sel-row sel-suggest"><button data-act="sent">Select the whole sentence</button></div>' : '';
+  bar.innerHTML = `${hint}<div class="sel-row">${colors}${s.cfi || s.player ? `<button data-act="note">${m?.note ? 'Edit note' : 'Note'}</button>` : ''}
     ${s.markId ? '<button data-act="unhl">Remove</button>' : ''}${s.cfi && !s.markId && rset().flow === 'paginated' ? '<button data-act="cont" title="Carry this selection on to the next page">Next page ›</button>' : ''}</div><div class="sel-row">${s.markId && s.player ? '<button data-act="play">Play from here</button>' : ''}
-    <button data-act="define">Define</button><button data-act="lookup">Look up</button><button data-act="copy">Copy</button></div>`;
+    <button data-act="define">${s.word && s.word !== s.text ? `Define “${esc(s.word)}”` : 'Define'}</button><button data-act="lookup">Look up</button><button data-act="copy">Copy</button></div>`;
   bar.classList.toggle('at-top', selLow(s));
+  bar.style.bottom = '';
+  if (s.player && !bar.classList.contains('at-top')) {        // sit above the page arrows, not on them
+    const pg = $('pgBar'), top = pg && !pg.hidden ? pg.getBoundingClientRect().top : 0;
+    if (top > 0) bar.style.bottom = `${innerHeight - top + 8}px`;
+  }
   bar.hidden = false;
   if ($('ssCarry')) $('ssCarry').hidden = true;
 }
@@ -269,7 +277,7 @@ function selLow(s) {
       r = [...r].filter(x => x.right > 0 && x.left < c.window.innerWidth);   // only the part on this page
     } else {
       const g = getSelection();
-      r = g.rangeCount && String(g).trim() ? [...g.getRangeAt(0).getClientRects()] : [words[s.a]?.el.getBoundingClientRect()];
+      r = [words[s.a]?.el.getBoundingClientRect(), words[s.b]?.el.getBoundingClientRect()].filter(x => x && x.width && x.left < innerWidth && x.right > 0);
       h = innerHeight;
     }
     if (!r.length) return false;
@@ -277,7 +285,7 @@ function selLow(s) {
     return bottom > h * 0.55;
   } catch { return false; }
 }
-function hideSelBar() { const b = $('ssSel'); if (b) b.hidden = true; sel = null; snapPage(); if (carry && $('ssCarry')) $('ssCarry').hidden = false; }
+function hideSelBar() { const b = $('ssSel'); if (b) b.hidden = true; sel = null; heldWord = null; if (selShade) shadeSel(null); if (PK.a >= 0) endPick(); snapPage(); if (carry && $('ssCarry')) $('ssCarry').hidden = false; }
 /* Dragging a selection past the edge of the page can leave the book scrolled halfway between two pages. Put it back on a page. */
 function snapPage() {
   try {
@@ -330,9 +338,72 @@ function onSelAction(e) {
   } else if (act === 'unhl') { dropMark(s.bid, s.markId); toast('Highlight removed'); }
   else if (act === 'play') playFrom(s.a);
   else if (act === 'cont') { return carryOn(s); }
+  else if (act === 'sent') { return selectSentence(s); }
   else if (act === 'copy') { navigator.clipboard?.writeText(s.text).then(() => toast('Copied')).catch(() => {}); }
-  else if (act === 'define' || act === 'lookup') openLookup(s.text, act === 'define' ? 'dict' : 'wiki');
+  else if (act === 'define' || act === 'lookup') openLookup(act === 'define' && s.word ? s.word : s.text, act === 'define' ? 'dict' : 'wiki');
   clearSelection(); hideSelBar(); endCarry();
+}
+/* "Select the whole sentence": offered when you've picked out only part of one. */
+const CLOSERS = /[”’"')\]»]/, ENDS = /[.!?…]/;
+function wholeSentence(s) {
+  try {
+    if (s.player) {
+      const [a, b] = sentenceAround(s.a, s.b);
+      return a < s.a || b > s.b ? { a, b } : null;
+    }
+    const g = s.contents?.window.getSelection();
+    if (!g?.rangeCount) return null;
+    const r = g.getRangeAt(0), w = sentenceRange(r, s.contents.document);
+    return w && w.toString().trim().length > r.toString().trim().length + 1 ? w : null;
+  } catch { return null; }
+}
+function sentenceAround(a, b) {
+  while (a > 0 && !words[a].ps && !SENT_END.test(words[a - 1].text)) a--;
+  while (b < words.length - 1 && !SENT_END.test(words[b].text) && !words[b + 1].ps) b++;
+  return [a, b];
+}
+function selectSentence(s) {
+  const w = wholeSentence(s);
+  if (!w) return;
+  if (s.player) {
+    const r = document.createRange();
+    r.setStartBefore(words[w.a].el); r.setEndAfter(words[w.b].el);
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+    showSelBar({ a: w.a, b: w.b, text: words.slice(w.a, w.b + 1).map(x => x.text).join(' '), player: true, bid: s.bid });
+  } else {
+    const g = s.contents.window.getSelection();
+    g.removeAllRanges(); g.addRange(w);            // the book notices the new selection and refreshes the bar
+  }
+}
+/* The text of the paragraph around a point, so sentence ends can be found in it. */
+function blockText(node) {
+  const el = node.nodeType === 1 ? node : node.parentElement;
+  const block = el.closest('p,li,blockquote,h1,h2,h3,h4,h5,h6,dd,dt,td,figcaption') || el.closest('div') || el.ownerDocument.body;
+  const tw = block.ownerDocument.createTreeWalker(block, NodeFilter.SHOW_TEXT), nodes = [];
+  let text = '';
+  for (let n; (n = tw.nextNode());) { nodes.push([n, text.length]); text += n.textContent; }
+  const at = (n, off) => { const f = nodes.find(([x]) => x === n); return f ? f[1] + off : (n.nodeType === 1 ? text.length : 0); };
+  const back = i => { let k = nodes.length - 1; while (k > 0 && nodes[k][1] > i) k--; return [nodes[k][0], i - nodes[k][1]]; };
+  return { text, at, back };
+}
+function sentenceRange(r, doc) {
+  const A = blockText(r.startContainer), Z = blockText(r.endContainer);
+  let a = A.at(r.startContainer, r.startOffset), z = Z.at(r.endContainer, r.endOffset);
+  const t = A.text, u = Z.text;
+  const startsAt = i => { let j = i - 1; if (j < 0) return true; if (!/\s/.test(t[j])) return false;
+    while (j >= 0 && /\s/.test(t[j])) j--; while (j >= 0 && CLOSERS.test(t[j])) j--; return j < 0 || ENDS.test(t[j]); };
+  while (a > 0 && !startsAt(a)) a--;
+  while (a < t.length && /\s/.test(t[a])) a++;
+  while (z > 0 && /\s/.test(u[z - 1])) z--;
+  if (!(z > 0 && (ENDS.test(u[z - 1]) || CLOSERS.test(u[z - 1])))) {
+    while (z < u.length) {
+      if (ENDS.test(u[z])) { z++; while (z < u.length && (ENDS.test(u[z]) || CLOSERS.test(u[z]))) z++; if (z >= u.length || /\s/.test(u[z])) break; }
+      else z++;
+    }
+  }
+  const out = doc.createRange();
+  out.setStart(...A.back(a)); out.setEnd(...Z.back(z));
+  return out;
 }
 /* Selecting across a page turn: "Next page ›" keeps where the selection started, turns the page,
    and the next thing you select there is joined on to it. */
@@ -359,10 +430,44 @@ function endCarry() {
   carry = null;
   const p = $('ssCarry'); if (p) p.hidden = true;
 }
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let selShade = null, heldWord = null;
+function shadeSel(cfi) {            // iPad/iPhone don't always draw the selection inside the book page, so draw it ourselves
+  if (selShade) try { R.rendition.annotations.remove(selShade, 'highlight'); } catch {}
+  selShade = null;
+  if (!IOS || !cfi) return;
+  try { R.rendition.annotations.highlight(cfi, {}, null, 'ss-selshade', { fill: '#7d3c6c', 'fill-opacity': '0.25' }); selShade = cfi; } catch {}
+}
+/* Keep a selection to the page you're on: dragging below the text can otherwise make it leap back over everything above.
+   (To carry on onto the next page there's "Next page ›".) */
+function clampToPage(range) {
+  try {
+    const loc = R.rendition.currentLocation(), a = R.rendition.getRange(loc.start.cfi), z = R.rendition.getRange(loc.end.cfi);
+    let changed = false;
+    if (a && range.compareBoundaryPoints(Range.START_TO_START, a) < 0) { range.setStart(a.startContainer, a.startOffset); changed = true; }
+    if (z && range.compareBoundaryPoints(Range.END_TO_END, z) > 0) { range.setEnd(z.endContainer, z.endOffset); changed = true; }
+    return changed;
+  } catch { return false; }
+}
 Hooks.selected = (cfi, contents) => {
   const g = contents.window.getSelection();
   let text = String(g).trim().replace(/\s+/g, ' ');
-  if (!text) return;
+  if (!text || !g.rangeCount) return;
+  const fresh = !sel || !sel.cfi || sel.markId;
+  // Holding a single word picks its whole sentence (Define still looks up the word).
+  if (fresh && !carry && !/\s/.test(text)) {
+    const w = sentenceRange(g.getRangeAt(0), contents.document);
+    if (w && w.toString().trim().length > text.length + 1) {
+      heldWord = text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+      clampToPage(w);
+      g.removeAllRanges(); g.addRange(w);            // the book sees the new selection and comes back here
+      return;
+    }
+  }
+  if (!carry && rset().flow === 'paginated') {
+    const r = g.getRangeAt(0).cloneRange();
+    if (clampToPage(r)) { g.removeAllRanges(); g.addRange(r); return; }
+  }
   if (carry && carry.contents === contents && g.rangeCount) {
     const now = g.getRangeAt(0), all = contents.document.createRange();
     if (carry.range.compareBoundaryPoints(Range.START_TO_END, now) <= 0) {     // the new part comes after where it started
@@ -372,7 +477,8 @@ Hooks.selected = (cfi, contents) => {
       text = all.toString().trim().replace(/\s+/g, ' ');
     }
   }
-  showSelBar({ text, cfi, contents, bid: R.id });
+  showSelBar({ text, cfi, contents, bid: R.id, word: heldWord && text.includes(heldWord) ? heldWord : null });
+  shadeSel(cfi);
 };
 function openMarkMenu(id) {
   const m = Store.data.marks?.[R.id]?.[id];
@@ -384,31 +490,77 @@ function newMark(s, color) {
         label: cleanTitle(chapter.title), created: Date.now() }
     : { id: uid(), type: 'highlight', cfi: s.cfi, text: s.text, color, label: $('rChapter').textContent, pct: pctOf(s.cfi), created: Date.now() };
 }
-/* Selecting words in the player's text view: highlight, note, define, look up, copy. */
-function selectedWords() {
-  const g = getSelection();
-  if (!g.rangeCount || !String(g).trim()) return null;
-  const r = g.getRangeAt(0);
-  if (!$('textView').contains(r.commonAncestorContainer)) return null;
-  let a = -1, b = -1;
-  for (const w of words) if (r.intersectsNode(w.el)) { const i = +w.el.dataset.i; if (a < 0) a = i; b = i; }
-  if (a < 0) return null;
-  return { a, b, text: words.slice(a, b + 1).map(w => w.text).join(' ') };
+/* Selecting in the player's text view. The browser's own selection is switched off there (it jumps about in the
+   page layout, and on iPad it isn't even drawn). Instead: hold a word and its whole sentence is picked; keep holding
+   and slide to take in more sentences. With a sentence picked, hold another (on this page or the next) to add it.
+   Define looks up the word you held. */
+const PK = { a: -1, b: -1, word: -1, timer: 0, down: null, dragging: false, at: 0 };
+function wordAt(x, y) {
+  const el = document.elementFromPoint(x, y)?.closest?.('.w');
+  return el && $('textView').contains(el) ? +el.dataset.i : -1;
 }
-for (const ev of ['mouseup', 'touchend']) $('textView').addEventListener(ev, () => setTimeout(() => {
-  const w = !$('player').hidden && selectedWords();
-  if (w) showSelBar({ ...w, player: true, bid: book.id }); else if (!String(getSelection()).trim()) hideSelBar();
-}, 30));
-let selTimer = 0;
-document.addEventListener('selectionchange', () => {
-  if ($('player').hidden) return;
-  clearTimeout(selTimer);
-  selTimer = setTimeout(() => {
-    if (!String(getSelection()).trim()) { if (sel && !sel.cfi && !sel.markId) hideSelBar(); return; }
-    const w = selectedWords();      // a long-press on a phone selects a word with no touchend afterwards
-    if (w && !(sel && sel.player && sel.a === w.a && sel.b === w.b && !sel.markId)) showSelBar({ ...w, player: true, bid: book.id });
-  }, 300);
-});
+function paintPick(a, b) {
+  for (const el of $('textView').querySelectorAll('.w.pick')) el.classList.remove('pick', 'pick-end');
+  if (a < 0) return;
+  for (let k = a; k <= b; k++) words[k].el.classList.add('pick');
+  words[b].el.classList.add('pick-end');
+}
+function pickSentences(anchor, i) {
+  const [a1, b1] = sentenceAround(anchor, anchor), [a2, b2] = sentenceAround(i, i);
+  return [Math.min(a1, a2), Math.max(b1, b2)];
+}
+function showPick(a, b, word) {
+  PK.a = a; PK.b = b; PK.word = word;
+  paintPick(a, b);
+  showSelBar({ a, b, word: words[word]?.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''), player: true, pick: true, bid: book.id,
+    text: words.slice(a, b + 1).map(w => w.text).join(' ') });
+}
+function endPick() { PK.a = PK.b = PK.word = -1; paintPick(-1); }
+{
+  const tv = $('textView');
+  tv.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    const i = wordAt(e.clientX, e.clientY);
+    clearTimeout(PK.timer);
+    PK.down = { x: e.clientX, y: e.clientY, i };
+    if (i < 0) return;
+    PK.timer = setTimeout(() => {                       // held still: pick the sentence
+      if (!PK.down) return;
+      PK.dragging = true; PK.at = Date.now();
+      navigator.vibrate?.(8);
+      if (PK.a >= 0 && sel?.pick) {                     // something already picked: add this sentence to it
+        const [a, b] = sentenceAround(i, i);
+        PK.down.anchor = PK.a <= a ? PK.a : PK.b;
+        showPick(Math.min(PK.a, a), Math.max(PK.b, b), PK.word);
+      } else { PK.down.anchor = i; const [a, b] = sentenceAround(i, i); showPick(a, b, i); }
+    }, 420);
+  });
+  tv.addEventListener('pointermove', e => {
+    if (!PK.down) return;
+    if (!PK.dragging) { if (Math.hypot(e.clientX - PK.down.x, e.clientY - PK.down.y) > 10) { clearTimeout(PK.timer); PK.down = null; } return; }
+    const i = wordAt(e.clientX, e.clientY);
+    if (i < 0) return;                                  // off the text: keep what's picked, never jump elsewhere
+    const anc = PK.down.anchor, [a0, b0] = sentenceAround(anc, anc), [a1, b1] = sentenceAround(i, i);
+    const a = Math.min(a0, a1), b = Math.max(b0, b1);
+    if (a !== PK.a || b !== PK.b) showPick(a, b, PK.word);
+  });
+  const up = e => {
+    clearTimeout(PK.timer);
+    const d = PK.down; PK.down = null;
+    if (PK.dragging) { PK.dragging = false; PK.at = Date.now(); return; }
+    // a tap while something is picked puts it away (and isn't also a tap on the word)
+    if (d && PK.a >= 0 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10 && !e.target.closest?.('#ssSel')) { hideSelBar(); PK.at = Date.now(); }
+  };
+  tv.addEventListener('pointerup', up); tv.addEventListener('pointercancel', up);
+  tv.addEventListener('touchmove', e => { if (PK.dragging) e.preventDefault(); }, { passive: false });   // sliding picks, it doesn't scroll
+  tv.addEventListener('contextmenu', e => e.preventDefault());
+  tv.addEventListener('touchend', e => { if (PK.dragging || Date.now() - PK.at < 450) e.stopPropagation(); }, true);   // not a page swipe
+  // A tap just after picking is the end of the hold; a tap while something is picked puts it away.
+  tv.addEventListener('click', e => {
+    if (Date.now() - PK.at < 600) { e.stopImmediatePropagation(); return; }
+    if (PK.a >= 0) { e.stopImmediatePropagation(); hideSelBar(); }
+  }, true);
+}
 addEventListener('hashchange', hideSelBar);
 
 /* The little look-up window: a dictionary definition, or Wikipedia results. */

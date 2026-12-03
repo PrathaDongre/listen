@@ -226,6 +226,8 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 .sel-bar.at-top { bottom: auto; top: calc(76px + env(safe-area-inset-top)); }
 .sel-row { display: flex; align-items: center; gap: 4px; }
 .sel-row:empty { display: none; }
+.sel-suggest { flex-basis: 100%; justify-content: center; }
+.sel-bar .sel-suggest button { font-size: 13px; padding: 6px 12px; color: #e9c6dc; }
 .rotor .sel-bar { position: absolute; bottom: 70px; max-width: calc(100% - 24px); }
 .rotor .sel-bar.at-top { bottom: auto; top: 66px; }
 .carry-pill { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 31; display: flex; align-items: center; gap: 8px;
@@ -235,7 +237,7 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 @media (max-width: 440px) {
   .sel-bar { flex-direction: column; gap: 2px; padding: 6px 4px; }
   .sel-bar button { padding: 8px 10px; }
-  .sel-bar .sel-row:first-child:not(:only-child) { padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.12); width: 100%; justify-content: center; }
+  .sel-bar .sel-row + .sel-row { padding-top: 4px; border-top: 1px solid rgba(255,255,255,.12); width: 100%; justify-content: center; }
 }
 .sel-bar button:hover { background: rgba(255,255,255,.12); }
 .sel-bar .dot { width: 26px; height: 26px; padding: 0; border-radius: 13px; margin: 0 2px; box-shadow: inset 0 0 0 2px rgba(0,0,0,.15); }
@@ -357,6 +359,10 @@ body, .controls, .chapters li button, .primary, .play, .text-view.paged { transi
 
 /* Highlights, notes and search in the player */
 .text-view .w.ph { border-radius: 0; }
+.text-view { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.text-view .w.pick { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); box-shadow: .4em 0 0 color-mix(in srgb, var(--accent) 22%, var(--bg)); border-radius: 0; color: var(--text); }
+.text-view .w.pick.pick-end { box-shadow: none; }
+.sel-bar .sel-suggest span { font-size: 13px; padding: 4px 10px; color: #cbbfc6; }
 .text-view .w.ph-yellow { --phc: color-mix(in srgb, #f5cf3a 45%, var(--bg)); }
 .text-view .w.ph-green  { --phc: color-mix(in srgb, #7fd06d 42%, var(--bg)); }
 .text-view .w.ph-blue   { --phc: color-mix(in srgb, #73b5f5 42%, var(--bg)); }

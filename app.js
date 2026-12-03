@@ -1212,6 +1212,7 @@ function readerCss() {
   const font = s.font ? `font-family: "${s.font}", Georgia, serif !important;` : '';
   return `html, body { background: ${bg} !important; color: ${fg} !important; touch-action: manipulation; }
     body { font-size: ${s.size}% !important; }
+    ::selection { background: rgba(125, 60, 108, .3) !important; }
     p, li, div, span, blockquote, dd { ${font} line-height: ${s.leading} !important; ${s.align ? `text-align: ${s.align} !important;` : ''} color: inherit !important; }
     h1, h2, h3, h4, h5, h6 { ${font} color: inherit !important; }
     a { color: inherit !important; }
