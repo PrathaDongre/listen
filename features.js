@@ -495,7 +495,7 @@ function newMark(s, color) {
    and slide to take in more sentences. With a sentence picked, hold another (on this page or the next) to add it.
    Define looks up the word you held. */
 const PK = { a: -1, b: -1, word: -1, timer: 0, down: null, dragging: false, at: 0 };
-function wordAt(x, y) {
+function wordAtPoint(x, y) {
   const el = document.elementFromPoint(x, y)?.closest?.('.w');
   return el && $('textView').contains(el) ? +el.dataset.i : -1;
 }
@@ -520,7 +520,7 @@ function endPick() { PK.a = PK.b = PK.word = -1; paintPick(-1); }
   const tv = $('textView');
   tv.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
-    const i = wordAt(e.clientX, e.clientY);
+    const i = wordAtPoint(e.clientX, e.clientY);
     clearTimeout(PK.timer);
     PK.down = { x: e.clientX, y: e.clientY, i };
     if (i < 0) return;
@@ -538,7 +538,7 @@ function endPick() { PK.a = PK.b = PK.word = -1; paintPick(-1); }
   tv.addEventListener('pointermove', e => {
     if (!PK.down) return;
     if (!PK.dragging) { if (Math.hypot(e.clientX - PK.down.x, e.clientY - PK.down.y) > 10) { clearTimeout(PK.timer); PK.down = null; } return; }
-    const i = wordAt(e.clientX, e.clientY);
+    const i = wordAtPoint(e.clientX, e.clientY);
     if (i < 0) return;                                  // off the text: keep what's picked, never jump elsewhere
     const anc = PK.down.anchor, [a0, b0] = sentenceAround(anc, anc), [a1, b1] = sentenceAround(i, i);
     const a = Math.min(a0, a1), b = Math.max(b0, b1);
