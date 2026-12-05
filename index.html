@@ -126,7 +126,7 @@
   </header>
 
   <div id="stage">
-    <div id="textView" class="text-view paged hl-sentence"></div>
+    <div id="textView" class="text-view paged hl-classic"></div>
     <div id="pgBar" class="pg-bar" hidden>
       <button id="pgPrev" class="pg-btn" aria-label="Previous page"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button>
       <span id="pgNum" class="pg-num"></span>
@@ -209,6 +209,17 @@
         <option value="Inter">Inter (sans)</option>
         <option value="Atkinson Hyperlegible">Atkinson Hyperlegible</option>
         <option value="Lexend">Lexend (easy reading)</option>
+      </select>
+    </div>
+    <div class="set-row"><span>Highlight</span>
+      <select id="fvHl" aria-label="How the words being read are marked">
+        <option value="classic">Sentence + coloured word (original)</option>
+        <option value="underline">Sentence + plain underline</option>
+        <option value="sentence">Sentence only</option>
+        <option value="gentle">Sentence only, softer fade</option>
+        <option value="tint">Soft band behind the sentence</option>
+        <option value="word">Soft band behind the word</option>
+        <option value="off">Nothing (pages still turn)</option>
       </select>
     </div>
     <div class="set-row"><span>Size</span>

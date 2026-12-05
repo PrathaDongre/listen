@@ -336,9 +336,18 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 .pg-btn:disabled { opacity: .25; cursor: default; }
 
 /* The word being read: its sentence stands out, the rest of the page is faded, the word itself in colour */
-.text-view.hl-sentence .w { color: color-mix(in srgb, var(--text) 40%, var(--bg)); transition: color .3s; }
-.text-view.hl-sentence .w.sent { color: var(--text); }
-.text-view.hl-sentence .w.now { background: none; color: var(--accent); text-decoration: underline 2px; text-underline-offset: 5px; }
+/* How the words being read are marked (Follow-along text → Highlight). Only "classic" changes a word's colour. */
+.text-view.hl-classic .w, .text-view.hl-underline .w, .text-view.hl-sentence .w { color: color-mix(in srgb, var(--text) 40%, var(--bg)); transition: color .3s; }
+.text-view.hl-gentle .w { color: color-mix(in srgb, var(--text) 68%, var(--bg)); transition: color .4s; }
+.text-view.hl-classic .w.sent, .text-view.hl-underline .w.sent, .text-view.hl-sentence .w.sent, .text-view.hl-gentle .w.sent { color: var(--text); }
+.text-view.hl-classic .w.now { background: none; color: var(--accent); text-decoration: underline 2px; text-underline-offset: 5px; }
+.text-view.hl-underline .w.now { background: none; color: var(--text); text-decoration: underline 1.5px color-mix(in srgb, var(--text) 45%, transparent); text-underline-offset: 6px; }
+.text-view.hl-sentence .w.now, .text-view.hl-gentle .w.now { background: none; color: var(--text); }
+.text-view.hl-tint .w, .text-view.hl-word .w, .text-view.hl-off .w { color: var(--text); }
+.text-view.hl-tint .w.sent { --band: color-mix(in srgb, var(--accent) 11%, var(--bg)); background: var(--band); box-shadow: .3em 0 0 var(--band); border-radius: 0; transition: background .4s, box-shadow .4s; }
+.text-view.hl-tint .w.now { color: var(--text); }
+.text-view.hl-word .w.now { background: color-mix(in srgb, var(--accent) 14%, var(--bg)); color: var(--text); }
+.text-view.hl-off .w.now { background: none; }
 
 /* each book's page and player take colours from its cover; ease between them */
 body, .controls, .chapters li button, .primary, .play, .text-view.paged { transition: background-color .45s, color .45s, border-color .45s; }

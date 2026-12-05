@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const audio = $('audio');
 const CFG = window.LISTEN_CONFIG || {};
 /* Extra features (sync, stats, bookmarks, look-up) live in features.js and plug in through these. */
-const Hooks = window.Hooks = { openMarks() {}, saved() {}, signedIn() {}, readerReady() {}, relocated() {}, selected() {}, jumpFromPlayer() {}, showStats() {}, showNotebook() {}, libraryShown() {}, textRendered() {}, tapMark() { return false; } };
+const Hooks = window.Hooks = { openMarks() {}, saved() {}, signedIn() {}, readerReady() {}, relocated() {}, selected() {}, jumpFromPlayer() {}, showStats() {}, showNotebook() {}, libraryShown() {}, textRendered() {}, tapMark() { return false; }, relayout() {} };
 
 /* ================================================================ saved settings & positions */
 const Store = {
@@ -132,7 +132,7 @@ const DriveSource = {
       if (!by['book.json']) return null;              // not a book folder (e.g. voice samples)
       return { id: s.name, title: meta.title || s.name, author: meta.author || '', voice: meta.voice || '', speed: meta.speed, genre: meta.genre || '',
                added: Date.parse(s.createdTime) || 0, total: meta.total || chapters.length, cover: !!by['cover.jpg'], epub: !!by['book.epub'], chapters, _files: by,
-               text: by['text.json'] ? meta.text || [] : [] };
+               text: by['text.json'] ? meta.text || [] : [], oldText: meta.oldText || null, relayoutAt: meta.relayoutAt || 0 };
     }));
     return books.filter(Boolean).sort((a, b) => a.title.localeCompare(b.title));
   },
@@ -326,6 +326,7 @@ async function route() {
   render(view, id, n);
 }
 function render(view, id, n) {
+  try { Hooks.relayout(); } catch (e) { console.warn('relayout', e); }
   if (view === 'book' || view === 'play') bookTheme(findBook(id)); else if (!(view === 'notebook' && id)) bookTheme(null);
   if (view !== 'read') closeReader();
   if (view !== 'play' && SR.playing) stopSilent();     // silent reading only runs while you're looking at it
@@ -561,7 +562,7 @@ async function showPlayer(b, n) {
   if (!b || !chaptersOf(b).length) return (location.hash = b ? `#/book/${enc(b.id)}` : '#/');
   show('player');
   const ch = chaptersOf(b).find(c => c.n === n) || chaptersOf(b)[0];
-  if (book?.id === b.id && chapter?.n === ch.n) { book = b; chapter = ch; return; }
+  if (book?.id === b.id && chapter?.n === ch.n) { book = b; chapter = ch; window.paintMarks?.(); return; }
   const seq = ++loadSeq;
   const wasPlaying = !audio.paused || SR.playing || autoNext;
   autoNext = false;
@@ -752,10 +753,11 @@ function turnTo(k, animate) {
   if (slide) setTimeout(() => { flow.style.transition = 'none'; }, 260);
 }
 /* ---------------- Follow-along text options (the player's page view): font, size, line spacing, margins */
-const FVDEF = { font: '', size: 100, leading: 1.7, margin: 'm', align: 'left' };
+const FVDEF = { font: '', size: 100, leading: 1.7, margin: 'm', align: 'left', hl: 'classic' };
 const fvset = () => ({ ...FVDEF, ...(Store.data.follow || {}) });
 function applyFollowText() {
   const s = fvset(), v = $('textView'), tight = v.classList.contains('two-tight');
+  v.className = v.className.replace(/\bhl-\w+/g, '').trim() + ' hl-' + s.hl;     // how the words being read are marked
   if (s.font && !document.getElementById('listen-fonts')) {
     const link = document.createElement('link');
     link.id = 'listen-fonts'; link.rel = 'stylesheet'; link.href = FONT_LINK;
@@ -771,7 +773,7 @@ function applyFollowText() {
 }
 function drawFollowSettings() {
   const s = fvset();
-  $('fvFont').value = s.font; $('fvSize').textContent = s.size + '%'; $('fvLeading').textContent = s.leading.toFixed(1);
+  $('fvFont').value = s.font; $('fvHl').value = s.hl; $('fvSize').textContent = s.size + '%'; $('fvLeading').textContent = s.leading.toFixed(1);
   document.querySelectorAll('#fvSettings [data-fvset]').forEach(seg =>
     seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', s[seg.dataset.fvset] === b.dataset.v)));
 }
@@ -781,6 +783,7 @@ function setFollow(k, v) {
   if (layoutPages(true) && cur >= 0) { PG.manual = 0; setPage(pageOf(words[cur].el)); }
 }
 $('fvFont').onchange = () => setFollow('font', $('fvFont').value);
+$('fvHl').onchange = () => { setFollow('hl', $('fvHl').value); applyFollowText(); };
 document.querySelectorAll('[data-fv]').forEach(b => b.onclick = () => {
   const s = fvset(), k = b.dataset.fv;
   if (k === 'size') setFollow('size', Math.min(200, Math.max(60, s.size + +b.dataset.d)));

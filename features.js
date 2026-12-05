@@ -713,6 +713,7 @@ async function loadWikiPage(title) {
 const noteLine = m => m.note ? `<span class="mn">${esc(m.note)}</span>` : '';
 function paintMarks() {
   if (!book || !words.length) return;
+  try { alignMoved(); } catch (e) { console.warn('align', e); }
   for (const el of $('textView').querySelectorAll('.w.ph')) {
     el.className = el.className.replace(/\bph(-\w+)?\b/g, '').replace(/\bnote-end\b/g, '').trim();
     delete el.dataset.mid;
@@ -734,6 +735,45 @@ Hooks.textRendered = () => {
   paintMarks();
   if (pendingFlash && pendingFlash.bookId === book.id && pendingFlash.n === chapter.n) { const f = pendingFlash; pendingFlash = null; setTimeout(() => flash(f.a, f.b), 60); }
 };
+/* A recording can split a book into different parts than its text-only version had (the split depends on the speed).
+   Highlights and positions are kept as part + word, so ones made before the recording are moved to the same
+   words in the new parts. Each is moved once (marked "lay"); the moved highlights sync to your other devices. */
+Hooks.relayout = () => {
+  for (const b of books) {
+    if (!b.oldText?.length || !b.relayoutAt || !hasAudio(b)) continue;
+    const nu = b.text || [];
+    if (nu.length !== b.chapters.length || nu.some((c, i) => c.title !== b.chapters[i].title)) continue;   // new text not ready yet
+    const start = parts => { const s = {}; let acc = 0; for (const c of parts) { s[c.n] = acc; acc += c.words; } return s; };
+    const os = start(b.oldText), ns = start(nu);
+    const place = g => { let c = nu[0]; for (const x of nu) if (ns[x.n] <= g) c = x; return { n: c.n, w: Math.max(0, Math.min(c.words - 1, g - ns[c.n])) }; };
+    for (const m of marksOf(b.id, 'phl')) {
+      if (m.lay || (m.created || m.at || 0) >= b.relayoutAt || os[m.n] == null) continue;
+      const A = place(os[m.n] + m.a), Z = place(os[m.n] + m.b);
+      const ch = b.chapters.find(c => c.n === A.n);
+      putMark(b.id, { ...m, n: A.n, a: A.w, b: Z.n === A.n ? Z.w : Math.max(A.w, (nu.find(c => c.n === A.n)?.words || A.w + 1) - 1),
+        t: undefined, label: cleanTitle(ch?.title || m.label), lay: 1 });
+    }
+    const p = Store.pos(b.id);
+    if (p && !p.lay && (p.at || 0) < b.relayoutAt && os[p.n] != null) {     // a text-only position: a word number
+      const P = place(os[p.n] + Math.round(p.t || 0)), ch = b.chapters.find(c => c.n === P.n), words = nu.find(c => c.n === P.n)?.words || 1;
+      Store.data.pos[b.id] = { n: P.n, t: Math.round((P.w / words) * (ch?.duration || 0)), at: p.at, lay: 1 };
+      Store.save();
+    }
+  }
+};
+/* A moved highlight lands within a few words; line it up exactly with its own text when its chapter opens. */
+function alignMoved() {
+  const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  for (const m of marksOf(book.id, 'phl')) {
+    if (!m.lay || m.lay === 2 || m.n !== chapter.n || !m.text) continue;
+    const want = norm(m.text).split(' '), len = want.length, ws = words.map(w => norm(w.text));
+    const at = (i) => ws.slice(i, i + len).join(' ') === want.join(' ');
+    let best = -1;
+    for (let d = 0; d < 400 && best < 0; d++) for (const i of [m.a - d, m.a + d]) if (i >= 0 && i + len <= ws.length && at(i)) { best = i; break; }
+    const a = best >= 0 ? best : Math.min(m.a, words.length - 1), b = best >= 0 ? best + len - 1 : Math.min(m.b, words.length - 1);
+    putMark(book.id, { ...m, a, b, t: textOnly(book) ? a : words[a]?.s ?? 0, lay: 2 });
+  }
+}
 Hooks.tapMark = el => {
   const m = Store.data.marks?.[book.id]?.[el.dataset.mid];
   if (!m || m.deleted) return false;
