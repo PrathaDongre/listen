@@ -16,7 +16,11 @@ const Store = {
   data: (() => { try { return JSON.parse(localStorage.getItem('listen') || '{}'); } catch { return {}; } })(),
   save() { try { localStorage.setItem('listen', JSON.stringify(this.data)); } catch {} Hooks.saved(); },
   pos(id) { return (this.data.pos || {})[id]; },
-  setPos(id, n, t) { (this.data.pos ||= {})[id] = { n, t: Math.round(t), at: Date.now() }; this.setLast(id); },
+  setPos(id, n, t) {
+    const p = (this.data.pos ||= {})[id];
+    if (p && p.n === n && p.t === Math.round(t)) return;      // same spot: not new progress, so it mustn't look newer than another device's
+    this.data.pos[id] = { n, t: Math.round(t), at: Date.now() }; this.setLast(id);
+  },
   setLast(id) { this.data.last = id; this.data.lastAt = Date.now(); this.save(); },
   cfi(id) { const c = (this.data.cfi || {})[id]; return typeof c === 'string' ? c : c?.cfi; },
 };
@@ -332,7 +336,12 @@ function render(view, id, n) {
   if (view === 'notebook') { if (id) bookTheme(findBook(id)); return Hooks.showNotebook(id); }
   showLibrary();
 }
-addEventListener('hashchange', route);
+/* Did you go somewhere, or is the app just reopening on the page it was left on? Only going somewhere counts as
+   opening a book: a device that's been asleep for a week mustn't claim its old book was opened just now. */
+let userNav = false, quietNav = false;
+addEventListener('hashchange', () => { userNav = !quietNav; quietNav = false; route(); });
+function goQuietly(hash) { quietNav = true; location.hash = hash; }     // the app moving you, not you
+const openedByYou = () => userNav;
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) location.hash = g.dataset.go; });
 $('refreshBtn').onclick = async () => { try { await loadBooks(); } catch (e) { console.error(e); } showLibrary(); };
 
@@ -559,7 +568,7 @@ async function showPlayer(b, n) {
   stopSilent(false);
   audio.pause();
   book = b; chapter = ch;
-  Store.setLast(b.id);
+  if (openedByYou()) Store.setLast(b.id);
   $('pBook').textContent = b.title;
   $('pChapter').textContent = cleanTitle(ch.title);
   $('toReader').hidden = !b.epub;
@@ -1283,9 +1292,10 @@ async function openReader(b) {
     R.rendition.on('selected', (cfi, contents) => {   // a word the browser selects on a quick tap isn't you selecting
       if (Date.now() - lastTouchTap > 900) Hooks.selected(cfi, contents);
     });
+    R.restoring = true; R.moved = false;
     await R.rendition.display(Store.cfi(b.id) || undefined);
     R.ready = true;
-    Store.setLast(b.id);
+    if (openedByYou()) Store.setLast(b.id);
     Hooks.readerReady();
     $('rLoading').hidden = true;
     const nav = await R.epub.loaded.navigation;
@@ -1334,7 +1344,12 @@ function tocLabel(href) {
 function onRelocated(loc) {
   if (!loc?.start || !R.rendition) return;
   let pct = null; try { if (R.locReady) pct = R.epub.locations.percentageFromCfi(loc.start.cfi); } catch {}
-  (Store.data.cfi ||= {})[R.id] = { cfi: loc.start.cfi, at: Date.now(), pct: pct ?? Store.data.cfi?.[R.id]?.pct ?? 0 }; Store.save();
+  const prev = Store.data.cfi?.[R.id], restored = R.restoring;
+  R.restoring = false;
+  if (!restored) R.moved = true;
+  // Reopening on the saved page keeps that page's old time, so newer reading on another device still wins.
+  const at = (restored || prev?.cfi === loc.start.cfi) && prev?.at ? prev.at : Date.now();
+  (Store.data.cfi ||= {})[R.id] = { cfi: loc.start.cfi, at, pct: pct ?? prev?.pct ?? 0 }; Store.save();
   noteFinished(R.book);
   Hooks.relocated(loc);
   $('rChapter').textContent = tocLabel(loc.start.href);

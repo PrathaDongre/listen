@@ -44,7 +44,11 @@ const Sync = {
     this.busy = true;
     try {
       const remote = await this.remote();
-      if (remote) { mergeInto(Store.data, remote); saveQuiet(); }
+      if (remote) {
+        const before = { cfi: R.id && Store.cfi(R.id), pos: book && { ...Store.pos(book.id) } };
+        mergeInto(Store.data, remote); saveQuiet();
+        catchUp(before);
+      }
       const body = JSON.stringify(payload());
       if (!this.fileId) {
         const form = new FormData();
@@ -62,6 +66,25 @@ const Sync = {
   },
   schedule() { if (this.enabled) { clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), 15000); } },
 };
+/* Sync brought newer progress for the book that's open (you read on in it on another device):
+   if you haven't moved here since opening it, go to that newer spot. */
+function catchUp(before) {
+  try {
+    if (R.id && R.ready && !R.moved && !$('reader').hidden) {
+      const now = Store.cfi(R.id);
+      if (now && now !== before.cfi) { R.restoring = true; R.rendition.display(now); toast('Picked up where you left off on your other device'); }
+    }
+    if (book && !$('player').hidden && audio.paused && !SR.playing) {
+      const p = Store.pos(book.id), b = before.pos;
+      if (p && b && p.at > (b.at || 0) && (p.n !== b.n || p.t !== b.t)) {
+        toast('Picked up where you left off on your other device');
+        if (p.n !== chapter.n) goQuietly(`#/play/${enc(book.id)}/${p.n}`);
+        else if (textOnly(book)) goToWord(Math.round(p.t));
+        else { audio.currentTime = p.t; if (silent() && words.length) goToWord(wordAt(p.t)); }
+      }
+    }
+  } catch (e) { console.warn('catch up', e); }
+}
 function saveQuiet() { try { localStorage.setItem('listen', JSON.stringify(Store.data)); } catch {} }
 function payload() {
   const d = Store.data;
